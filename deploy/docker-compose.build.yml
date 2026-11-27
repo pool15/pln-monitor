@@ -1,0 +1,15 @@
+# Build the image from this checkout instead of pulling it. Use with the main
+# compose file, from the repository root:
+#
+#   cp deploy/.env.example deploy/.env      # set PLC_IFACE
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml up -d --build
+#
+# Set PLN_COMMIT=$(git rev-parse HEAD) to label the build with its commit.
+services:
+  pln-monitor:
+    image: pln-monitor:local
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        PLN_COMMIT: ${PLN_COMMIT:-}

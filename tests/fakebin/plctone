@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Fake plctone for the tests: replays samples/. If $PLN_TEST_DIR/bad-tmslot
+# exists, it refuses the way a device without a tone map does.
+S="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../samples" && pwd)"
+echo "plctone $*" >> "${PLN_TEST_DIR:?}/argv.log"
+if [ -f "$PLN_TEST_DIR/bad-tmslot" ]; then echo "plctone: Device refused request for slot 0: Bad TMSLOT" >&2; exit 1; fi
+exec cat "$S/tonemap-A001-A002.txt"

@@ -1,0 +1,14 @@
+# Grafana dashboard provider for file provisioning. Copy this file into
+# Grafana's provisioning/dashboards/ directory and mount (or copy) the
+# directory holding pln-monitor.json at the `path` below.
+apiVersion: 1
+
+providers:
+  - name: pln-monitor
+    folder: Powerline
+    type: file
+    disableDeletion: false
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana/dashboards/pln-monitor

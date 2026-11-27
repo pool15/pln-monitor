@@ -1,0 +1,84 @@
+--- a/plc/ToneMaps2.c
++++ b/plc/ToneMaps2.c
+@@ -85,11 +85,12 @@
+ signed ToneMaps2 (struct plc * plc)
+ 
+ {
+-	uint8_t tonemap [PLC_SLOTS + 1][AMP_CARRIERS >> 1];
++	uint8_t tonemap [PLC_SLOTS + 1][AV2_CARRIERS >> 1];
+ 	struct channel * channel = (struct channel *)(plc->channel);
+ 	struct message * message = (struct message *)(plc->message);
+ 	uint16_t extent = 0;
+-	uint16_t carriers = AMP_CARRIERS;
++	uint16_t carriers = AV2_CARRIERS;
++	uint16_t skip = 0;
+ 	uint16_t carrier = 0;
+ 	uint8_t slots = PLC_SLOTS;
+ 	uint8_t slot = 0;
+@@ -143,6 +144,28 @@
+ 	}
+ 	* fragment = (struct vs_tonemap_char_fragment *) (message);
+ 
++	/*
++	 * QCA7500 (HomePlug AV2) replies carry 22 further header bytes after
++	 * the classic 24-byte header, before the carrier data. Read as carrier
++	 * data, they shift every carrier 44 positions (22 bytes x 2 carriers
++	 * per byte) and the top 44 carriers are lost. Observed on firmware
++	 * 2.2.2.1218 and 2.13.0.53; the reserved words' meaning is unknown.
++	 * Only treated as header when self-consistent, so replies from older
++	 * devices are handled exactly as before.
++	 */
++
++	struct __packed vs_tonemap_char_av2ext
++	{
++		uint16_t Reserved8;
++		uint16_t Reserved9;
++		uint8_t Reserved10 [10];
++		uint16_t TMCARRIERS;
++		uint16_t Reserved11;
++		uint16_t TMBYTES;
++		uint16_t Reserved12;
++	}
++	* av2ext = (struct vs_tonemap_char_av2ext *) (confirm->MOD_CARRIER);
++
+ #ifndef __GNUC__
+ #pragma pack (pop)
+ #endif
+@@ -174,17 +197,25 @@
+ 		carriers = LE16TOH (confirm->header.TMNUMACTCARRIERS);
+ 		slots = confirm->header.NUMTMS;
+ 		extent = LE16TOH (confirm->MME_LEN) - sizeof (struct vs_tonemap_char_header);
+-		if (extent > (AMP_CARRIERS >> 1))
++		skip = 0;
++		if ((extent >= sizeof (* av2ext)) && LE16TOH (av2ext->TMCARRIERS) && (LE16TOH (av2ext->TMBYTES) == ((LE16TOH (av2ext->TMCARRIERS) + 1) >> 1)))
++		{
++			carriers = LE16TOH (av2ext->TMCARRIERS);
++			skip = sizeof (* av2ext);
++			extent -= skip;
++		}
++		if (extent > (AV2_CARRIERS >> 1))
+ 		{
+ 			error (1, EOVERFLOW, "Too many carriers");
+ 		}
+ 		plc->packetsize -= sizeof (struct vs_tonemap_char_confirm);
+ 		plc->packetsize += sizeof (confirm->MOD_CARRIER);
++		plc->packetsize -= skip;
+ 		if (plc->packetsize > extent)
+ 		{
+ 			plc->packetsize = extent;
+ 		}
+-		memcpy (&tonemap [slot] [carrier], &confirm->MOD_CARRIER, plc->packetsize);
++		memcpy (&tonemap [slot] [carrier], confirm->MOD_CARRIER + skip, plc->packetsize);
+ 		carrier += plc->packetsize;
+ 		extent -= plc->packetsize;
+ 		while (extent)
+--- a/plc/plc.h
++++ b/plc/plc.h
+@@ -91,6 +91,7 @@
+ 
+ #define INT_CARRIERS 1155
+ #define AMP_CARRIERS 2880
++#define AV2_CARRIERS 16384 /* QCA7500 (AV2) tone-map buffer: a slot reply carries ~3.2 KB of payload (2690 carriers = 1345 B tone map + further data) */
+ #define PLC_CARRIERS 1345
+ #define AMP_BITS 9
+ 

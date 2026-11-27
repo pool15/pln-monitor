@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Fake int6ktone for the tests: prints nothing, so the decoder cross-check
+# can't compare (it reports "not run").
+echo "int6ktone $*" >> "${PLN_TEST_DIR:?}/argv.log"

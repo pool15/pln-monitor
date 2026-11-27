@@ -1,0 +1,30 @@
+# pln-monitor as a Portainer stack (Stacks > Add stack > Web editor).
+#
+# Under "Environment variables", add PLC_IFACE (the interface your adapter is on)
+# and any other settings from .env.example; Portainer passes them to the
+# container through stack.env. Settings are explained in deploy/README.md.
+#
+# The container shares the host's network and keeps only CAP_NET_RAW, which
+# only the open-plc-utils tools in the image can use. Don't add
+# no-new-privileges: it stops that capability from working.
+services:
+  pln-monitor:
+    # 0.1 follows the newest 0.1.x release; pin a full version to update only
+    # when you choose. To update, update the stack with re-pull image turned on.
+    image: ghcr.io/pool15/pln-monitor:0.1
+    network_mode: host
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    read_only: true
+    tmpfs: [/tmp]
+    env_file: stack.env
+    volumes:
+      - pln_data:/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  pln_data:

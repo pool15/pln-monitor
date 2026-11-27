@@ -1,0 +1,100 @@
+# Monthly base-image refresh (docs/releasing.md). Rebuilds the newest release's
+# commit on the current Debian base and packages; if any package in the image
+# changed, tags the same commit as the next patch version and publishes it
+# through release.yml. Does nothing when nothing changed.
+name: Base-image refresh
+
+on:
+  schedule:
+    - cron: '17 4 3 * *'      # 04:17 UTC on the 3rd of each month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/pool15/pln-monitor
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      tag: ${{ steps.c.outputs.tag }}
+      commit: ${{ steps.c.outputs.commit }}
+      notes: ${{ steps.c.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: c
+        name: Compare a fresh build with the newest release
+        run: |
+          set -euo pipefail
+          latest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+          if [ -z "$latest" ]; then echo "No release yet; nothing to refresh."; exit 0; fi
+          commit=$(git rev-list -n 1 "$latest")
+          git checkout --quiet "$commit"
+          docker build --pull --no-cache -q -f deploy/Dockerfile -t pln-monitor:fresh . >/dev/null
+          docker pull -q "$IMAGE:${latest#v}" >/dev/null
+          pkgs() { docker run --rm --entrypoint dpkg-query "$1" -W -f '${Package} ${Version}\n' | sort; }
+          pkgs "$IMAGE:${latest#v}" > old.txt
+          pkgs pln-monitor:fresh > new.txt
+          if diff -q old.txt new.txt >/dev/null; then
+            echo "No package changes since $latest; nothing to release."
+            exit 0
+          fi
+          [[ "$latest" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]
+          next="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+          if git rev-parse -q --verify "refs/tags/$next" >/dev/null; then
+            echo "::error::$next already exists but isn't the newest release tag"; exit 1
+          fi
+          changes=$(diff old.txt new.txt | sed -n 's/^> /- /p')
+          notes=$(printf 'Base-image refresh: no application changes since %s. Updated Debian packages:\n\n%s\n' "$latest" "$changes")
+          {
+            echo "tag=$next"
+            echo "commit=$commit"
+            echo "notes<<END_OF_NOTES"
+            echo "$notes"
+            echo "END_OF_NOTES"
+          } >> "$GITHUB_OUTPUT"
+          echo "$notes"
+
+  tag:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag ${{ needs.check.outputs.tag }}
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
+          git fetch --quiet origin "$COMMIT"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            tag -a "$TAG" -m "$TAG: base-image refresh" "$COMMIT"
+          git push origin "$TAG"
+
+  # A tag pushed with the workflow's own token doesn't start other workflows, so
+  # the release is run from here.
+  release:
+    needs: [check, tag]
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+      notes: ${{ needs.check.outputs.notes }}

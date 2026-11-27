@@ -1,0 +1,16 @@
+# Example Prometheus scrape job for pln-monitor. Add it under scrape_configs in
+# your prometheus.yml. Each collector is one target; list several to compare
+# them (for example an on-host collector and a container on another machine).
+# The optional `deployment` label is only for your own queries; the dashboard
+# tells collectors apart by `instance`.
+
+scrape_configs:
+  - job_name: pln-monitor
+    scrape_interval: 15s          # match PLC_SCRAPE_INTERVAL (default 15 s)
+    static_configs:
+      - targets: ["monitor-host.example:9712"]
+        labels:
+          deployment: host
+      - targets: ["container-host.example:9712"]
+        labels:
+          deployment: container

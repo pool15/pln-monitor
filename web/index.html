@@ -1,0 +1,1223 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pln-monitor</title>
+<style>
+:root{--bg:#fff;--fg:#141414;--muted:#666;--line:#e2e2e5;--accent:#2a7de1;--warn:#c47f1a;--bad:#d1495b;--ok:#17a398;--card:#f6f7f9}
+@media(prefers-color-scheme:dark){:root{--bg:#14151a;--fg:#e8e8ea;--muted:#9aa0aa;--line:#2a2d35;--accent:#5b9cf0;--warn:#e0a94a;--bad:#e5677a;--ok:#2fc2b3;--card:#1c1e25}}
+*{box-sizing:border-box}a{color:var(--accent)}body{margin:0;font:14px/1.5 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg)}
+header{border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:10}
+.bar{max-width:1080px;margin:0 auto;padding:10px 18px;display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+h1{font-size:16px;margin:0}
+nav{display:flex;gap:2px;flex-wrap:wrap}
+nav a{padding:5px 11px;border-radius:6px;color:var(--muted);text-decoration:none;font-weight:600;font-size:13px}
+nav a:hover{color:var(--fg);background:var(--card)}
+nav a.on{color:var(--accent);background:var(--card)}
+#badges{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.badge{font-size:11.5px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);text-decoration:none;white-space:nowrap}
+.badge b{font-weight:600}
+.badge.ok b{color:var(--ok)}.badge.bad{border-color:var(--bad)}.badge.bad b{color:var(--bad)}.badge.warn b{color:var(--warn)}
+main{padding:6px 18px 30px;max-width:1080px;margin:0 auto}
+.page[hidden]{display:none}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:24px 0 8px}
+h3{font-size:14px;margin:18px 0 6px}
+.prompt{text-transform:uppercase;letter-spacing:.05em;font-size:11px;font-weight:700;color:var(--accent)}
+button.prompt{font-size:13px;letter-spacing:.04em;font-weight:600}
+.muted{color:var(--muted)}
+.example{display:block;max-width:100%;border:1px solid var(--line);border-radius:8px;margin:6px 0 6px}
+.caption{color:var(--muted);font-size:12.5px;line-height:1.5;margin:0 0 16px;max-width:860px}
+.intro{margin:0 0 12px;font-size:14px;line-height:1.55;max-width:860px}
+.hint{color:var(--muted);margin:14px 0 14px;font-size:13px;max-width:860px}
+table{border-collapse:collapse;width:100%;margin-bottom:8px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;cursor:help}
+.tablewrap{overflow-x:auto}
+.num{font-variant-numeric:tabular-nums}.nw{white-space:nowrap}
+.alias{font-weight:600}.alias.none{font-weight:400;color:var(--muted)}
+.mac{font-size:11px;margin-top:1px;color:var(--muted)}
+button{font:inherit;padding:4px 10px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--accent)}button:disabled{opacity:.5;cursor:default}
+button.ed{border:none;background:none;color:var(--muted);padding:0 4px}button.ed:hover{color:var(--accent)}
+button.sm{padding:2px 8px;font-size:12px}
+button.danger{color:var(--bad)}button.danger.arm{background:var(--bad);color:#fff;border-color:var(--bad)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+a.btn{font-size:12px;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);text-decoration:none}
+a.btn:hover{border-color:var(--accent)}
+.controls,.panel{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.panel{font-size:13px}
+select,input{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+input:disabled,select:disabled{opacity:.55}
+input.sm{width:72px}
+#anchorhint{color:var(--muted);font-size:13px}
+#ratehint{color:var(--warn);font-size:13px}
+img#plot:not([src]){display:none}
+img#plot{max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--card);min-height:60px}
+code{background:var(--card);padding:1px 5px;border-radius:4px;font-size:12px}
+.srv{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px;margin-bottom:12px}
+.kv{display:flex;gap:6px}.kv .k{color:var(--muted)}
+/* daily summary */
+.card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--card);margin-bottom:10px}
+.sumhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.lv-info .dot,.dot.info{background:var(--ok)}.lv-note .dot,.dot.note{background:var(--warn)}.lv-warn .dot,.dot.warn{background:var(--bad)}
+#sum-overview tr{cursor:pointer}#sum-overview tr:hover td{background:var(--card)}
+#sum-overview tr.sel td{background:var(--card)}#sum-overview tr.sel td:first-child{box-shadow:inset 3px 0 var(--accent)}
+ul.findings{margin:6px 0 10px;padding:0;list-style:none}
+ul.findings li{padding:3px 0 3px 18px;position:relative;font-size:13.5px;max-width:900px}
+ul.findings li .dot{position:absolute;left:0;top:9px}
+img.sumchart{max-width:100%;border:1px solid var(--line);border-radius:6px;background:#fff}
+@media(max-width:640px){#sum-overview thead{display:none}#sum-overview td{display:block;border:none;padding:3px 10px}
+  #sum-overview tr{display:block;border-bottom:1px solid var(--line);padding:4px 0}#sum-overview td:first-child{white-space:normal!important;font-weight:600}}
+.verdict{font-size:13px;margin:6px 0}.verdict.mismatch{color:var(--warn);font-weight:600}
+/* configure */
+.cfg{table-layout:fixed}.cfg td:first-child{width:40%}.cfg td:nth-child(2){width:44%}.cfg td:nth-child(3){width:16%}.cfg select{max-width:100%}
+@media(max-width:640px){.cfg td{display:block;width:auto!important;border:none;padding:4px 10px}.cfg tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}}
+.cfg .help{font-size:12px;color:var(--muted);margin-top:2px}
+.src{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.src.ui{color:var(--accent);border-color:var(--accent)}
+.src.env{color:var(--warn);border-color:var(--warn)}
+button.linkbtn{background:none;border:0;padding:0 2px;color:var(--accent);font-size:11px;text-decoration:underline;cursor:pointer}
+.confirm{border:1px solid var(--warn);border-radius:8px;padding:12px 14px;margin:10px 0;max-width:820px}
+.confirm[hidden]{display:none}
+.err{color:var(--bad);font-size:13px}
+.okmsg{color:var(--ok);font-size:13px}
+.svc{font-size:12px;color:var(--muted)}
+.stats{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:13px;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.stats .k{color:var(--muted);margin-right:5px}
+.health{display:inline-flex;align-items:center;cursor:help}
+.health .hd{font-size:17px;line-height:1}.health.info .hd{color:var(--ok)}.health.note .hd{color:var(--warn)}
+.health.warn .hd{color:var(--bad)}.health.none .hd{color:var(--muted)}
+th[data-k]{cursor:pointer;user-select:none}th[data-k]:hover{color:var(--fg)}
+th .arr{font-size:9px;margin-left:4px;color:var(--accent)}
+.subhint{color:var(--muted);font-size:12.5px}
+@media(max-width:640px){header{position:static}}   /* six tabs wrap; don't pin a tall header on phones */
+.refwrap{display:block}
+.toc{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin:0 0 6px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.toc-h{font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-size:11px;width:100%}
+.toc a{text-decoration:none}.toc a:hover{text-decoration:underline}
+.refbody h3{scroll-margin-top:70px}
+@media(min-width:960px){.refwrap{display:grid;grid-template-columns:180px 1fr;gap:28px}
+  .toc{flex-direction:column;flex-wrap:nowrap;position:sticky;top:70px;align-self:start;border:none;background:none;padding:18px 0 0}
+  .toc-h{width:auto}}
+ul.sources{max-width:860px;font-size:13.5px;padding-left:18px}ul.sources ul{padding-left:18px;margin:4px 0 10px}ul.sources li{margin:3px 0}
+dl.gloss{max-width:860px;font-size:13.5px;margin:0}dl.gloss dt{font-weight:600;margin-top:10px}dl.gloss dd{margin:2px 0 0 0;color:var(--fg)}
+.stgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px}
+.stgrid .card{margin:0}.stgrid .card.wide{grid-column:1/-1}.stgrid .wide th{cursor:help}.stgrid h3{margin:0 0 6px;font-size:13px}
+.stgrid table{margin:0}.stgrid td{padding:6px 8px;border-bottom:1px solid var(--line)}
+.stgrid tr:last-child td{border-bottom:none}
+.stgrid td.k{width:42%;color:var(--muted);cursor:help}
+.stgrid td.k span{border-bottom:1px dotted var(--muted)}
+input.alias-in{width:200px}
+.imp-sum td,.imp-sum th{padding:4px 10px}.imp-sum{width:auto}
+.imp-conf td{vertical-align:middle}.imp-conf label{margin-right:10px;white-space:nowrap}
+pre.env{font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;overflow-x:auto;max-height:260px}
+.warnmsg{color:var(--warn);font-size:13px}
+#imp-plan h3:first-child{margin-top:0}
+/* view page: section cards, network map, pinned selection row */
+.vcard{border:1px solid var(--line);border-radius:10px;padding:10px 14px 12px;margin:12px 0 14px}
+.vhead{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin:0 0 10px;font-size:13px}
+.vhead h2{margin:0 6px 0 0}
+.vhead .controls{margin:0}
+#netcard{border-bottom:none;border-radius:10px 10px 0 0;margin-bottom:0;padding-bottom:4px}
+.selrow{position:sticky;top:var(--hdr,52px);z-index:5;background:var(--bg);border:1px solid var(--line);
+  border-top:1px dashed var(--line);border-radius:0 0 10px 10px;padding:10px 14px 0;margin-bottom:14px}
+.selrow.stuck{border-top-style:solid;box-shadow:0 6px 12px -8px rgba(0,0,0,.35)}
+.selrow .controls{margin-bottom:8px}.selrow .stats{margin-bottom:10px}
+@media(max-width:640px){.selrow{position:static}}
+#netmap{min-height:120px}
+#netmap svg{display:block;width:100%;height:auto;overflow:visible;user-select:none}
+#netmap .node{cursor:pointer}#netmap .edge{cursor:pointer}
+#netmap .n-ring{fill:var(--card);stroke:var(--accent);stroke-width:2}
+#netmap .local .n-ring{fill:var(--accent)}
+#netmap .past .n-ring{fill:none;stroke:var(--muted);stroke-dasharray:3 3}
+#netmap .n-sel{fill:none;stroke:var(--accent);stroke-width:2.5}
+#netmap .n-peer{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:4 3}
+#netmap .n-label{font-size:12.5px;font-weight:600;fill:var(--fg)}
+#netmap .past .n-label{fill:var(--muted);font-weight:400}
+#netmap .n-sub{font-size:10.5px;fill:var(--muted)}
+#netmap .n-badge{font-size:9px;font-weight:700;fill:var(--bg);text-anchor:middle;letter-spacing:.04em}
+#netmap .local .n-badge{fill:#fff}
+#netmap .e-line{stroke-linecap:round}
+#netmap .e-hit{stroke:transparent;stroke-width:16}
+#netmap .e-sel{stroke:var(--accent);opacity:.22;stroke-linecap:round}
+#netmap .lv-info{stroke:var(--ok)}#netmap .lv-note{stroke:var(--warn)}#netmap .lv-warn{stroke:var(--bad)}
+#netmap .lv-none{stroke:var(--muted)}
+#netmap .e-rate{font-size:11px;fill:var(--fg);text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.maplegend{font-size:12px;color:var(--muted)}
+</style>
+
+<header><div class="bar">
+  <h1>pln-monitor</h1>
+  <nav id="tabs">
+    <a href="#view" data-tab="view">View</a>
+    <a href="#files" data-tab="files">Files</a>
+    <a href="#configure" data-tab="configure">Configure</a>
+    <a href="#status" data-tab="status">Status</a>
+    <a href="#about" data-tab="about">About</a>
+    <a href="#reference" data-tab="reference">Reference</a>
+  </nav>
+  <div id="badges">
+    <a class="badge" id="b-dec" href="#status" title="Tone-map decoder cross-check (details under Status)">decoder <b>…</b></a>
+    <a class="badge" id="b-prof" href="#configure" title="Active regulatory profile (change under Configure)">profile <b>…</b></a>
+    <a class="badge" id="b-cap" href="#status" title="Last scheduled capture">capture <b>…</b></a>
+  </div>
+</div></header>
+<main>
+
+<!-- ======================= VIEW ======================= -->
+<section class="page" id="page-view">
+<div class="vcard" id="netcard">
+  <div class="vhead">
+    <h2>network</h2>
+    <label title="Off: the links from the local adapter, whose rates the collector already polls. On: also ask every other adapter for its view (relayed over the powerline, about once a minute while this page is open), to show the rates between every pair."><input type="checkbox" id="mesh"> all links</label>
+    <span class="maplegend" id="maplegend" title="Line thickness: PHY rate. Colour: the pair's health in the selected day's summary (grey: none). Dashed: no current rate (stored captures only). Each number is the rate leaving the adapter it sits nearest to.">thicker = faster · colour = health · dashed = no current rate</span>
+    <span class="muted" id="mapnote"></span>
+  </div>
+  <div id="netmap"></div>
+</div>
+<div class="selrow" id="selrow">
+<div class="controls">
+  <label title="The adapter you view the network from: click one on the map, or choose here. Local is directly attached; a remote anchor is relayed over the powerline. Everything below follows the chosen pair."><span class="prompt">anchor</span>
+    <select id="anchor"></select></label>
+  <label title="The far end of the link: click a link on the map, or choose here. The dot at the start of the bar below is the pair's health in the selected day's summary. Name adapters under Configure; what each view shows is explained under About."><span class="prompt">peer</span>
+    <select id="peer"></select></label>
+  <button class="prompt" id="capbtn" title="Take a fresh (manual) tone map of this pair now">capture</button>
+  <span id="anchorhint"></span>
+</div>
+<div class="stats" id="stats"></div>
+</div>
+<div class="vcard">
+<div class="vhead">
+  <h2>spectrum</h2>
+  <div class="controls">
+  <label title="spectrum = the newest capture over the range of the captures in the span, annotated; waterfall = the captures in the span over time."><span class="prompt">view</span>
+    <select id="mode"><option value="spectrum">spectrum</option><option value="waterfall">waterfall</option></select></label>
+  <label title="How much history to include: the spectrum's range bands and the waterfall's rows. 'newest only' shows just the latest capture."><span class="prompt">span</span>
+    <select id="span">
+      <option value="-1">newest only</option><option value="900">15m</option><option value="3600">1h</option>
+      <option value="21600" selected>6h</option><option value="86400">24h</option>
+      <option value="604800">7d</option><option value="0">all</option>
+    </select></label>
+  <label title="Regulatory bands, channel gaps, PSD step and band edge on the spectrum. Untick for the plain bit-loading."><span class="prompt">annotations</span> <input type="checkbox" id="annot" checked></label>
+  <label title="Draw another capture of this pair over the spectrum, e.g. from before you moved an adapter."><span class="prompt">compare with</span>
+    <select id="compare"><option value="">none</option></select></label>
+  <span class="muted" id="status"></span>
+  <span id="ratehint"></span>
+  </div>
+</div>
+<img id="plot" alt="">
+</div>
+
+<div class="vcard">
+<div class="vhead">
+  <h2>daily summary</h2>
+
+  <label title="Which day's analysis to read. Each covers the 24 hours before it ran."><span class="prompt">date</span>
+    <select id="sumdate"></select></label>
+  <button class="sm" id="sum-run" title="Analyse the last 24 h now for every pair (replaces today's result)">Run now</button>
+  <span id="sum-state" class="muted"></span>
+</div>
+<div id="sum-meta" class="subhint"></div>
+<div id="sum-verdict" class="verdict"></div>
+<div id="sum-notes" class="subhint"></div>
+<div id="sum-detail" class="card" hidden>
+  <h3 id="sum-dtitle"></h3>
+  <img class="sumchart" id="sum-chart" alt="24-hour waterfall for this pair">
+  <ul class="findings" id="sum-findings"></ul>
+</div>
+<div id="sum-msg" class="muted" style="font-size:13px"></div>
+</div>
+</section>
+
+<!-- ======================= FILES ======================= -->
+<section class="page" id="page-files" hidden>
+<h2>capture sets</h2>
+<p id="autohint" class="hint"></p>
+<div class="panel">
+  <span class="prompt" title="A one-off clean-up of one capture set. The standing policy for scheduled captures is under Configure.">retire</span>
+  <label title="Keep the newest N captures of a set, or those from the last N days; the rest are removed.">keep
+    <select id="rettype"><option value="count">newest</option><option value="days">last</option></select></label>
+  <input id="retn" class="sm" type="number" min="0" value="50" title="How many captures (or days) to keep">
+  <span id="retunit">captures</span>
+  <span class="subhint">&mdash; then click a set's <b>retire</b></span>
+  <span class="muted" id="retstatus"></span>
+</div>
+<div class="tablewrap"><table id="capfiles"><thead><tr>
+  <th data-k="pair" title="The capture set: anchor the capture was taken from, toward the far-end peer. Click to sort.">capture set (anchor &rarr; peer)</th>
+  <th data-k="captures" title="Total captures, split into scheduled (auto) and ones you took (manual). Click to sort.">captures</th>
+  <th data-k="bytes" title="Total disk space this set occupies. Click to sort.">size</th>
+  <th data-k="oldest" title="Timestamp of the oldest capture, in the configured time zone. Click to sort.">oldest</th>
+  <th data-k="newest" title="Timestamp of the newest capture, in the configured time zone. Click to sort.">newest</th>
+  <th title="Download the set as a zip of CSVs; retire it per the policy above; or delete it all.">actions</th>
+</tr></thead><tbody></tbody></table></div>
+
+<h2>daily analyses</h2>
+<p class="hint" id="anahint"></p>
+<div class="panel">
+  <span class="prompt" title="A one-off clean-up of stored daily analyses. The standing number kept is under Configure.">retire</span>
+  <label title="Keep only the newest N daily analyses; older ones are removed.">keep newest
+    <input id="aretn" class="sm" type="number" min="1" value="7" title="How many daily analyses to keep"></label>
+  <span>analyses</span>
+  <button class="sm" id="aret" title="Apply now">retire</button>
+  <span class="muted" id="aretstatus"></span>
+</div>
+<div class="tablewrap"><table id="anafiles"><thead><tr>
+  <th data-k="date" title="The day of the analysis (each covers the 24 hours before it ran). Click to sort.">date</th>
+  <th data-k="trigger" title="scheduled = the daily run; manual = Run now. Click to sort.">run</th>
+  <th data-k="profile" title="Regulatory profile the analysis used. Click to sort.">profile</th>
+  <th data-k="links" title="Pairs analysed (reduced = too few captures for a full summary; warn = pairs with a warning). Click to sort.">pairs</th>
+  <th data-k="bytes" title="Disk space: the result plus its charts. Click to sort.">size</th>
+  <th title="Open on the View page; download as a zip (JSON + charts); or delete.">actions</th>
+</tr></thead><tbody></tbody></table></div>
+
+<h2>export and import</h2>
+<p class="hint">A <b>bundle</b> is one zip of your settings, adapter names, captures and daily analyses. Use it
+to move everything to another pln-monitor (for example into a new container) or as a backup. Long-term metrics
+live in Prometheus and aren't included.</p>
+<div class="panel">
+  <span class="prompt" title="Download a bundle of this server's data.">export</span>
+  <label title="What to include: settings and adapter names (config), captures and daily analyses (data), or both.">include
+    <select id="exp-scope"><option value="all">config and data</option><option value="config">config only</option><option value="data">data only</option></select></label>
+  <a class="btn" id="exp-btn" href="api/export?scope=all" title="Build and download the bundle (may take a moment)">download bundle</a>
+</div>
+<p class="hint" id="imp-off" hidden></p>
+<div id="imp" hidden>
+  <div class="panel">
+    <span class="prompt" title="Bring in a bundle exported from pln-monitor. It is checked first; nothing changes until you apply it.">import</span>
+    <input type="file" id="imp-file" accept=".zip,application/zip" title="A bundle (.zip) exported from pln-monitor">
+    <label title="Which parts of the bundle to import.">import
+      <select id="imp-scope"><option value="all">config and data</option><option value="config">config only</option><option value="data">data only</option></select></label>
+    <button class="primary" id="imp-check" disabled title="Upload and check the bundle; nothing changes yet">Check bundle</button>
+    <span id="imp-status" class="muted"></span>
+  </div>
+  <div id="imp-plan" class="card" hidden></div>
+</div>
+</section>
+
+<!-- ======================= CONFIGURE ======================= -->
+<section class="page" id="page-configure" hidden>
+<h2>adapters</h2>
+<p class="hint">Friendly names for your adapters, used throughout. Leave blank to show the MAC address.</p>
+<div class="tablewrap"><table id="adapters"><thead><tr>
+  <th title="A friendly name for this adapter.">alias</th>
+  <th title="The adapter's MAC address.">MAC</th>
+  <th title="local = attached to this host; on network = seen in the current topology; captures only = known from stored captures but not seen now.">status</th>
+</tr></thead><tbody></tbody></table></div>
+
+<h2>settings</h2>
+<p class="hint">Changes apply immediately and are saved in the data directory. A value given in the
+environment (<code>.env</code> / docker-compose / Portainer) is only the starting value: a value saved
+here takes precedence, and <i>reset</i> returns a setting to the environment's value or the default.</p>
+<div id="cfg-warn" class="err"></div>
+<div class="tablewrap"><table class="cfg" id="cfg"><tbody></tbody></table></div>
+<div class="confirm" id="cfg-confirm" hidden>
+  <b>Switch regulatory profile to <span id="cfg-newprof"></span>?</b>
+  <p style="margin:6px 0 10px;font-size:13px">This changes how tone maps are interpreted, not what the adapters do.
+  The <code>plc_channel_gap_carriers</code> metric will change value (different bands count as notches) and,
+  because its <code>profile</code> label changes, Prometheus/Grafana will see a <b>new series</b>: graphs of
+  that metric break at this point. Stored captures aren't touched.</p>
+  <button class="primary" id="cfg-yes">Switch and save</button> <button id="cfg-no">Cancel</button>
+</div>
+<div class="panel"><button class="primary" id="cfg-save" disabled title="Save adapter names and settings">Save changes</button>
+  <button id="cfg-revert" disabled title="Discard unsaved changes">Revert</button> <span id="cfg-status"></span></div>
+<p class="subhint" id="tok-note" hidden>Changes on this server need its access token (<code>PLC_UI_TOKEN</code>). You're
+asked for it once; this browser then remembers it. <button class="sm" id="tok-forget" title="Remove the saved token from this browser">Forget token</button></p>
+
+<h2>deployment (environment only)</h2>
+<p class="hint">Fixed for the life of the process; change them in the environment and restart.</p>
+<div class="tablewrap"><table id="dep"><tbody></tbody></table></div>
+</section>
+
+<!-- ======================= STATUS ======================= -->
+<section class="page" id="page-status" hidden>
+<h2>server status</h2>
+<p class="hint">Refreshes every 10 seconds. Hover over an item for what it means.</p>
+<div class="stgrid" id="srv"></div>
+</section>
+
+<!-- ======================= ABOUT ======================= -->
+<section class="page" id="page-about" hidden>
+<h2>about pln-monitor</h2>
+<p class="intro">pln-monitor shows how well your powerline (HomePlug AV2) network is actually moving data &mdash;
+not the optimistic box-rate, but the real, link-by-link picture the adapters negotiate over your mains wiring.
+It reads each link's <b>tone map</b> (how many bits the adapters load onto each of thousands of carriers) and
+shows where the channel is strong, where regulation requires the adapters to stay quiet, and where noise or poor
+wiring has killed carriers that ought to work. It only ever <i>reads</i> from the adapters.</p>
+<p class="intro">New to powerline or to the terms used here? See <a href="#reference">Reference</a> for the
+background, a <a href="#reference/glossary">glossary</a> and <a href="#reference/sources">sources</a>.</p>
+
+<h3>Reading the graphs</h3>
+<img id="example" class="example" alt="example spectrum graph">
+<p class="caption">An example <b>spectrum</b>. Blue is the measured bit-loading. <b>Grey</b> bands are the
+regulatory notches the active profile expects, labelled (amateur bands by name, <b>AM</b> = aeronautical mobile,
+<b>CB</b>), with the lighter margin the firmware also blanks either side; <b>orange hatching</b> marks a notched
+band still loaded at 40% or more of its neighbours' level. <b>Red</b> bands are <b>channel gaps</b> &mdash;
+carriers that ought to work but don't, from noise or wiring. The <b>amber</b> zone above the dashed line is
+power-capped, and the dotted line marks the channel's usable <b>band edge</b>. A legend sits under every graph.</p>
+<p class="intro"><b>The views.</b> <b>spectrum</b> shows the newest capture as a line over two shaded bands: the
+<i>typical</i> range of bit-loading over the chosen span (10th&ndash;90th percentile) and the <i>full</i> range
+(min&ndash;max), so you can see at a glance where a link is steady and where it comes and goes. Set the span to
+<b>newest only</b> for a single capture. Untick <b>annotations</b> for the plain bit-loading; use <b>compare with</b>
+to draw an earlier capture over it, e.g. from before you moved an adapter. <b>waterfall</b> stacks the captures in
+the span as a heatmap over time, exposing interference that comes and goes &mdash; a charger, a dimmer, a
+neighbour's gear.</p>
+
+<h3>Daily summary</h3>
+<p class="intro">Once a day (and whenever you press <b>Run now</b>) pln-monitor analyses the last 24 hours of
+captures for each link and reports, in plain language: whether the expected notches are in place; persistent
+gaps the profile doesn't explain; <b>time-limited switch-offs</b> (EN 50561-1 adapters must also back off from
+broadcast stations they can receive; see <a href="#reference/notching">Reference</a>, so blocks inside shortwave broadcast bands that come and go with
+propagation are expected); how often carriers flip between live and dead (a marginal link flips a lot); and how
+loading differs by day and night. A pair with too few captures in the window (fewer than 12, e.g. one captured
+only by hand) gets a <b>reduced summary</b>: notches, gaps and band loading, without the findings that need a
+time series. Pick the day to read with the <b>date</b> chooser; older days can be downloaded or removed under
+<a href="#files">Files</a>. With <b>reverse-direction captures</b> on, it also compares both directions:
+a band weak both ways points to the wiring path, weak only one way to noise near the receiving adapter. It also
+reports which regulatory profile best matches the notches your firmware actually applies. Findings say
+&ldquo;consistent with&rdquo;, not &ldquo;caused by&rdquo;: a tone map is the receiver's decision, not a
+spectrum measurement.</p>
+
+<h3>Regulatory profile</h3>
+<p class="intro">Adapters must stay quiet in bands used by radio services, and which bands depends on where they
+are sold. The <b>regulatory profile</b>, chosen under <a href="#configure">Configure</a>, tells pln-monitor which
+bands to expect, so it can tell a regulatory notch from a real channel gap; the daily summary reports which
+profile best matches what your adapters actually do. It changes interpretation only. Active now:
+<b id="about-prof">&hellip;</b>. Its bands, and how notching works, are under
+<a href="#reference/notching">Reference</a>.</p>
+
+<h3>Metrics</h3>
+<p class="intro">pln-monitor also exposes <b>Prometheus-compatible metrics</b> at
+<code id="metrics-addr">the /metrics endpoint</code>. Point Prometheus at it to build long-term history,
+rather than letting captures accumulate here.</p>
+
+<h3>Built on</h3>
+<p class="intro"><a href="https://github.com/qca/open-plc-utils" target="_blank" rel="noopener">open-plc-utils</a>,
+the Qualcomm Atheros Open Powerline Toolkit: <code>plcstat</code> for the topology and link statistics,
+<code>plctone</code> for tone maps and <code>int6ktone</code> as an independent cross-check (see the
+<a href="https://manpages.ubuntu.com/manpages/lunar/man1/plctone.1.html" target="_blank" rel="noopener">plctone manual</a>).
+pln-monitor patches <code>plctone</code> to read AV2 tone maps correctly (<code>plctone-patch/</code> in the
+repository) and checks that decoding continuously: see the decoder check on the <a href="#status">Status</a> page.</p>
+
+<h3>Version and licence</h3>
+<p class="intro">pln-monitor <span id="about-version">&hellip;</span>. ISC licence, &copy; 2026 James Bevan.</p>
+</section>
+
+<!-- ======================= REFERENCE ======================= -->
+<section class="page" id="page-reference" hidden>
+<h2>reference</h2>
+<div class="refwrap">
+<nav class="toc" aria-label="Reference contents">
+  <div class="toc-h">Contents</div>
+  <a href="#reference/basics">Powerline basics</a>
+  <a href="#reference/notching">Regulatory notching</a>
+  <a href="#reference/profiles">Profiles and bands</a>
+  <a href="#reference/glossary">Glossary</a>
+  <a href="#reference/sources">Sources</a>
+</nav>
+<div class="refbody">
+<h3 id="ref-basics">Powerline basics</h3>
+<p class="intro">A HomePlug AV2 adapter sends data over the mains wiring using <b>OFDM</b>: it divides the
+spectrum from about 2 to 67 MHz into roughly 2,700 narrow <b>carriers</b>, 24.4 kHz apart, and transmits on all of
+them at once. For each carrier the receiving adapter measures how clean the signal is and picks how many bits that
+carrier can carry: none where noise or loss is too great, up to 10 or more on a clean, strong channel. That
+per-carrier choice is the <b>tone map</b>, and it differs by direction, because noise near each receiver
+differs. <b>More active carriers, and more bits per carrier, mean a healthier link.</b></p>
+<p class="intro">The tone map is held separately for several <b>slots</b> of the mains AC cycle, since appliance
+noise often rises and falls with it. The adapters turn the tone map into a <b>PHY rate</b> (the tx/rx figures);
+real throughput is typically well below it. Above 30 MHz the allowed transmit power is much lower, so carriers
+there carry fewer bits, and on long or lossy wiring they die away altogether: the top of what still works is the
+<b>band edge</b>.</p>
+
+<h3 id="ref-notching">Regulatory notching</h3>
+<p class="intro">Powerline adapters must cut their transmit power in bands used by radio services, so they
+don't interfere with them. Which bands depends on where the adapter is sold: the <b>regulatory profile</b>
+(chosen under <a href="#configure">Configure</a>; bands below) tells pln-monitor which bands to expect, so it can tell a regulatory notch from a
+real channel gap. It changes interpretation only &mdash; it can't change what the adapters do.</p>
+<p class="intro">A notch is a required <i>reduction</i>, not total silence, so on a very strong short link the
+receiver may still manage a bit or two inside one; what matters is how far loading drops <i>compared with the
+carriers either side</i>. Tone maps are a proxy &mdash; they show what the link can carry, not the radiated
+power itself.</p>
+<p class="intro">Regimes differ in which bands they protect. In the UK and EU,
+<b>EN 50561-1</b> lists permanent exclusions &mdash; the amateur and aeronautical mobile bands &mdash; and also
+requires <b>dynamic broadcast exclusion</b>: an adapter that can hear a shortwave broadcast station must stop
+using its frequency, and may resume when it goes, so time-limited gaps appear in broadcast bands that follow
+day/night propagation. In the US, in-home adapters face general emission limits only, and notching the amateur
+bands is industry practice. Amateur band edges also differ between the three <b>ITU regions</b>.</p>
+
+<h3 id="ref-profiles">Profiles and bands</h3>
+<div id="prof-info"></div>
+
+<h3 id="ref-glossary">Glossary</h3>
+<dl class="gloss">
+<dt>aeronautical mobile (R)</dt><dd>HF radio for aircraft on national and international civil air routes ("R" = route), in bands from 2.85 to 22 MHz that EN 50561-1 protects. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Aeronautical_mobile_service" target="_blank" rel="noopener">Aeronautical mobile service</a></span></dd>
+<dt>amateur bands</dt><dd>Frequencies allocated to licensed radio amateurs (160m, 80m, 60m, 40m ...). All regulatory regimes protect them. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Amateur_radio_frequency_allocations" target="_blank" rel="noopener">Amateur radio frequency allocations</a></span></dd>
+<dt>anchor / peer</dt><dd>pln-monitor's terms for the two ends of a link: the <b>anchor</b> is the adapter whose view you read (it is asked for its tone map), the <b>peer</b> the far end. A capture of anchor → peer describes the anchor transmitting to the peer.</dd>
+<dt>band edge</dt><dd>The highest frequency still carrying bits in a capture: the top of the link's usable spectrum. Long or lossy wiring pulls it down.</dd>
+<dt>bit-loading, bits per carrier</dt><dd>How many bits each carrier carries per symbol, chosen by the receiver to suit the signal-to-noise ratio at that frequency: 0 (carrier off) up to 10 or 12 on a clean, strong channel. Each step up is a denser QAM constellation. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Quadrature_amplitude_modulation" target="_blank" rel="noopener">Quadrature amplitude modulation</a></span></dd>
+<dt>carrier</dt><dd>One of the ~2,690 narrow, evenly spaced frequencies (24.4 kHz apart) the adapters split the band into. Carrier n sits at (n + 74) / 40.96 MHz. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Orthogonal_frequency-division_multiplexing" target="_blank" rel="noopener">OFDM</a></span></dd>
+<dt>CB (citizens band)</dt><dd>Licence-free two-way radio around 27 MHz. The firmware notches 26.96–27.41 MHz; the UK FM CB channels just above are left alone. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Citizens_band_radio" target="_blank" rel="noopener">Citizens band radio</a></span></dd>
+<dt>CCo (central coordinator)</dt><dd>The adapter that manages the powerline network's timing and membership; the others are stations. Chosen automatically.</dd>
+<dt>channel gap</dt><dd>A carrier that carries no bits although it isn't in a regulatory notch: a hole made by noise or the wiring, not by regulation.</dd>
+<dt>decoder check</dt><dd>pln-monitor's standing test that its tone-map reader numbers carriers correctly, by comparing it with an independent reader (int6ktone) below 30 MHz.</dd>
+<dt>dynamic broadcast exclusion</dt><dd>An EN 50561-1 rule: an adapter that can receive a shortwave broadcast station must stop using that frequency within seconds, and may use it again when the station goes. Shows up as time-limited switch-offs inside broadcast bands.</dd>
+<dt>EN 50561-1 / EN 50561-3</dt><dd>The European (and UK) standards for powerline adapters' radio emissions: part 1 covers 1.6–30 MHz (permanent notches, dynamic exclusion, power control), part 3 the band above 30 MHz.</dd>
+<dt>HomePlug AV2</dt><dd>The powerline networking standard these adapters (Qualcomm Atheros QCA7500 chipset) use: OFDM over the mains wiring, with many hundreds of Mbps of PHY rate on a good link. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/HomePlug" target="_blank" rel="noopener">HomePlug</a></span></dd>
+<dt>IEEE 1901</dt><dd>The IEEE broadband-over-powerline standard that HomePlug AV and AV2 are built on. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/IEEE_1901" target="_blank" rel="noopener">IEEE 1901</a></span></dd>
+<dt>ITU region</dt><dd>The world is divided into three regions for radio allocations (1: Europe, Africa, Middle East; 2: the Americas; 3: Asia-Pacific). Amateur band edges differ between them, hence the per-region profiles. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/ITU_Region" target="_blank" rel="noopener">ITU Region</a></span></dd>
+<dt>notch</dt><dd>A band where the adapters must cut their transmit power so they don't interfere with a radio service (amateur, aeronautical, CB, ...). A reduction, not necessarily silence: a very strong link may still load a bit or two.</dd>
+<dt>notch margin</dt><dd>The extra width the firmware blanks either side of each notched band (about 0.1–0.15 MHz measured on these adapters), shown as the lighter grey shoulders.</dd>
+<dt>PHY rate (tx / rx)</dt><dd>The raw bit rate the two adapters have negotiated in each direction, from the tone maps. Real throughput is typically well below it, after protocol overhead and retransmissions. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Power-line_communication" target="_blank" rel="noopener">Power-line communication</a></span></dd>
+<dt>Prometheus</dt><dd>An open-source monitoring system that scrapes /metrics endpoints like pln-monitor's and keeps the history, typically graphed in Grafana. <span class=svc>More: <a href="https://prometheus.io/docs/introduction/overview/" target="_blank" rel="noopener">Prometheus overview</a></span></dd>
+<dt>PSD step</dt><dd>Power spectral density is transmit power per unit of frequency. Above 30 MHz the allowed PSD is much lower, so carriers there are power-capped (the amber zone) and carry fewer bits. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Spectral_density" target="_blank" rel="noopener">Spectral density</a></span></dd>
+<dt>reduced summary</dt><dd>A daily-summary result for a pair with fewer than 12 captures in the window: notches, gaps and band loading only.</dd>
+<dt>regulatory profile</dt><dd>pln-monitor's description of which bands a regime expects notched (regulatory/profiles.json). It changes how tone maps are interpreted, not what the adapters do.</dd>
+<dt>shortwave broadcast bands</dt><dd>The bands international broadcasters use, named by wavelength (49m ≈ 6 MHz, 19m ≈ 15 MHz ...). Lower bands carry further at night, higher ones by day. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Shortwave_bands" target="_blank" rel="noopener">Shortwave bands</a></span></dd>
+<dt>slot</dt><dd>A tone map holds separate bit-loading for several intervals of the mains AC cycle, because noise often varies over the cycle. pln-monitor stores all six and plots their mean.</dd>
+<dt>tone map</dt><dd>The per-carrier bit-loading table a receiver works out from what it hears, and the transmitter then uses. It differs by direction, and is what every graph here shows.</dd>
+<dt>typical / full range</dt><dd>On the spectrum view: the 10th–90th percentile and the min–max of each carrier's bit-loading over the chosen span.</dd>
+</dl>
+
+<h3 id="ref-sources">Sources</h3>
+<p class="intro">Where the facts pln-monitor relies on come from. Standards are paywalled; the links go to their
+official listings.</p>
+<ul class="sources">
+<li><b>Standards and regulation</b><ul>
+ <li><a href="https://standards.iteh.ai/catalog/standards/clc/4e0023ef-9771-4e41-bddf-7c7319565ec2/en-50561-1-2013" target="_blank" rel="noopener">EN 50561-1</a> &mdash; in-home powerline apparatus, 1.6&ndash;30 MHz: permanent exclusions (Annex A, Table A.1), dynamic broadcast exclusion (6.2). The profile's band list relies on a reported summary of Table A.1: <a href="https://www.ban-plt.org.uk/DJ5IL/trojan-horse.php" target="_blank" rel="noopener">DJ5IL on FprEN 50561-1</a>.</li>
+ <li><a href="https://knowledge.bsigroup.com/products/power-line-communication-apparatus-used-in-low-voltage-installations-radio-disturbance-characteristics-limits-and-methods-of-measurement-apparatus-operating-above-30-mhz" target="_blank" rel="noopener">EN 50561-3</a> &mdash; powerline apparatus above 30 MHz.</li>
+ <li><a href="https://www.law.cornell.edu/cfr/text/47/15.615" target="_blank" rel="noopener">47 CFR §15.615</a> &mdash; FCC excluded bands (these apply to Access BPL in the US, not in-home adapters).</li>
+ <li><a href="https://standards.ieee.org/ieee/1901/7598/" target="_blank" rel="noopener">IEEE 1901-2020</a> &mdash; broadband over power line (the basis of HomePlug AV/AV2); superseded by 1901-2026.</li>
+</ul></li>
+<li><b>Spectrum allocations</b><ul>
+ <li><a href="https://itu.int/en/ITU-R/terrestrial/fmd/Documents/fxm-ap27.pdf" target="_blank" rel="noopener">ITU Radio Regulations, Appendix 27</a> &mdash; the aeronautical mobile (R) HF bands.</li>
+ <li><a href="https://en.wikipedia.org/wiki/Amateur_radio_frequency_allocations" target="_blank" rel="noopener">Amateur radio frequency allocations</a> and <a href="https://en.wikipedia.org/wiki/Shortwave_bands" target="_blank" rel="noopener">shortwave broadcast bands</a> (Wikipedia overviews, by ITU region).</li>
+</ul></li>
+<li><b>Measured here</b>: the carrier-to-frequency mapping, the notch margins, the 6m reduction and the decoder
+checks were verified against the adapters themselves; see <code>docs/</code> in the repository.</li>
+</ul>
+</div>
+</div>
+</section>
+
+</main>
+
+<script>
+let anchor=null,peer=null,aliasMap={},ADAPTERS=[],LINKS=[],SETS=[],ANAS=[],SUM=null,sumDate=null,CFG=null;
+const $=id=>document.getElementById(id);
+const nm=mac=>aliasMap[mac]||mac;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function hsize(b){if(b==null)return '–';if(b<1024)return b+' B';
+  if(b<1048576)return (b/1024).toFixed(0)+' KB';
+  if(b<1073741824)return (b/1048576).toFixed(1)+' MB';return (b/1073741824).toFixed(1)+' GB';}
+function fmtDur(s){s=+s||0;if(s<60)return s+'s';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+  return (d?d+'d ':'')+(h?h+'h ':'')+m+'m';}
+const q=o=>Object.entries(o).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+const store={get:k=>{try{return localStorage.getItem('pln:'+k)}catch(e){return null}},
+             set:(k,v)=>{try{localStorage.setItem('pln:'+k,v)}catch(e){}},
+             del:k=>{try{localStorage.removeItem('pln:'+k)}catch(e){}}};
+let AUTH={token_required:false,import_available:false,import_max_mb:0};
+/* Every change goes through post(): it marks the request as the UI's own (the server
+   refuses POSTs without that header) and adds the access token when the server needs
+   one, asking for it once if it isn't saved yet. Returns the parsed JSON reply. */
+async function post(url,body,ctype){
+  for(let attempt=0;attempt<2;attempt++){
+    const h={'X-PLN-Request':'1'};const tok=store.get('token');if(tok)h['X-PLN-Token']=tok;
+    if(body!==undefined)h['Content-Type']=ctype||'application/json';
+    const r=await fetch(url,{method:'POST',headers:h,
+      body:body===undefined?undefined:(body instanceof Blob?body:JSON.stringify(body))});
+    if(r.status===401&&attempt===0){
+      const t=prompt('This server needs its access token (PLC_UI_TOKEN) to make changes. Enter it to continue:');
+      if(!t)return {ok:false,error:'cancelled: the access token is needed for changes'};
+      store.set('token',t.trim());continue;}
+    if(r.status===401)store.del('token');
+    try{return await r.json();}catch(e){return {ok:false,error:`server replied ${r.status}`};}
+  }
+}
+
+/* ---------- tabs ---------- */
+const TABS=['view','files','configure','status','about','reference'];
+function showTab(){
+  let [t,sub]=(location.hash||'#view').slice(1).split('/');   // e.g. #reference/glossary
+  if(t==='captures')t='files';if(!TABS.includes(t))t='view';
+  TABS.forEach(x=>{$('page-'+x).hidden=(x!==t);});
+  document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===t));
+  if(t==='configure')loadSettings();
+  if(t==='about'||t==='status')loadStatus();
+  const go=()=>{const el=sub&&$('ref-'+sub);if(el)el.scrollIntoView({block:'start'});else window.scrollTo(0,0);};
+  if(t==='reference')loadProfileInfo().then(go,go);   // scroll once the profile tables have filled in
+  else go();
+  if(t==='files'){loadState();loadAnalyses();}
+  if(t==='status')loadStatus();
+  if(t==='view'){loadSummary();loadMap();}
+  scheduleMap();
+}
+window.addEventListener('hashchange',showTab);
+
+/* ---------- sortable tables ---------- */
+const SORT={capfiles:{k:'pair',dir:1},anafiles:{k:'date',dir:-1}};
+function sortRows(id,rows){const {k,dir}=SORT[id];
+  return rows.slice().sort((a,b)=>{const x=a[k],y=b[k];return (x>y?1:x<y?-1:0)*dir;});}
+function wireSort(id,render){
+  document.querySelectorAll(`#${id} th[data-k]`).forEach(th=>{
+    th.onclick=()=>{const s=SORT[id];s.dir=(s.k===th.dataset.k)?-s.dir:1;s.k=th.dataset.k;render();};});
+}
+function markSort(id){document.querySelectorAll(`#${id} th[data-k]`).forEach(th=>{
+  th.querySelector('.arr')?.remove();
+  if(th.dataset.k===SORT[id].k){const a=document.createElement('span');a.className='arr';
+    a.textContent=SORT[id].dir>0?'▲':'▼';th.append(a);}});}
+
+/* ---------- state (adapters, links, capture sets) ---------- */
+async function loadState(){
+  const d=await (await fetch('api/state'+(anchor?'?anchor='+encodeURIComponent(anchor):''))).json();
+  anchor=d.anchor;LINKS=d.links||[];ADAPTERS=d.adapters||[];SETS=d.capture_sets||[];
+  aliasMap={};ADAPTERS.forEach(a=>{if(a.alias)aliasMap[a.mac]=a.alias;});
+  const as=$('anchor');as.innerHTML='';
+  ADAPTERS.forEach(a=>{const o=document.createElement('option');o.value=a.mac;
+    o.textContent=(a.alias?`${a.alias} (${a.mac})`:a.mac)+(a.local?'  [local]':'');
+    if(a.mac===anchor)o.selected=true;as.append(o);});
+  $('anchorhint').textContent=d.remote_anchor?'remote anchor — viewing via powerline relay':'';
+  $('ratehint').textContent=d.rates_stale?('tx/rx may be stale — adapter not responding'+
+    (d.rates_age!=null?` (good read ${d.rates_age}s ago)`:'')):'';
+  if(!LINKS.some(l=>l.mac===peer)){const saved=store.get('peer:'+anchor);
+    peer=(LINKS.find(l=>l.mac===saved)||LINKS.find(l=>l.captures)||LINKS[0]||{}).mac||null;}
+  fillPeers();renderStats();
+  const au=d.auto||{};
+  $('autohint').innerHTML=au.enabled
+    ? `Scheduled captures: the local adapter <code>${esc(nm(au.local||'?'))}</code> captures each discovered link every <b>${au.interval}s</b>${au.reverse?', in <b>both directions</b>':''} (tagged <b>auto</b>)${au.max_age_h?`, kept <b>${au.max_age_h}h</b> then removed`:''}${au.keep?`, at most <b>${au.keep}</b> per set`:''}. Captures you take from the View page are tagged <b>manual</b> and kept until you retire them. The standing policy is under <a href="#configure">Configure</a>; for long-term history, scrape the metrics endpoint with <b>Prometheus</b>.`
+    : `Scheduled captures are <b>off</b> (on-demand only); turn them on under <a href="#configure">Configure</a>. Everything here is <b>manual</b>.`;
+  renderSets();
+}
+function pairSum(a,p){return SUM&&SUM.links.find(x=>x.anchor===a&&x.peer===p);}
+/* The pair's health dot, first in the stats bar: the worst level in the selected day's
+   summary as a coloured dot; on hover, the level and the finding categories. */
+function healthPill(l){
+  const ps=pairSum(anchor,peer);
+  let cls,tip;
+  if(!l.captures){cls='none';tip='No captures';}
+  else if(!ps){cls='none';tip='No summary';}
+  else{cls=ps.level;const word={info:'OK',note:'Note',warn:'Warning'}[ps.level]||ps.level;
+    const tags=(ps.tags||[]).filter(Boolean);tip=tags.length?`${word}: ${tags.join(', ')}`:word;}
+  return `<span class="health ${esc(cls)}" title="${esc(tip)}" role="img" aria-label="${esc(tip)}"><span class=hd>●</span></span>`;
+}
+function fillPeers(){
+  const ps=$('peer');ps.innerHTML='';
+  if(!LINKS.length){const o=document.createElement('option');o.textContent='(no other adapters)';ps.append(o);ps.disabled=true;return;}
+  ps.disabled=false;
+  LINKS.forEach(l=>{const o=document.createElement('option');o.value=l.mac;
+    o.textContent=l.alias?`${l.alias} (${l.mac})`:l.mac;
+    if(l.mac===peer)o.selected=true;ps.append(o);});
+}
+function renderStats(){
+  const l=LINKS.find(x=>x.mac===peer);
+  if(!l){$('stats').innerHTML='<span class=muted>no pair selected</span>';return;}
+  const kv=(k,v)=>`<span><span class=k>${k}</span>${v}</span>`;
+  $('stats').innerHTML=[healthPill(l),
+    kv('tx',l.tx_mbps!=null?l.tx_mbps+' Mbps':'–'),kv('rx',l.rx_mbps!=null?l.rx_mbps+' Mbps':'–'),
+    kv('active carriers',l.active??'–'),kv('mean bits',l.mean_bits??'–'),
+    kv('band edge',l.band_edge?l.band_edge+' MHz':'–'),
+    kv('captures',l.captures),kv('last captured',l.newest||'never')].join('');
+  $('capbtn').disabled=!peer;
+}
+function pairChanged(){
+  store.set('anchor',anchor);if(peer)store.set('peer:'+anchor,peer);
+  renderStats();showPairSummary();drawMap();$('compare').value='';loadCompare();
+  const l=LINKS.find(x=>x.mac===peer);
+  if(l&&l.captures)draw();
+  else{$('plot').removeAttribute('src');$('status').textContent=peer?'no captures yet for this pair — press capture':'';}
+}
+$('anchor').onchange=async e=>{anchor=e.target.value;peer=null;await loadState();pairChanged();};
+$('peer').onchange=e=>{peer=e.target.value;pairChanged();};
+$('capbtn').onclick=async()=>{
+  if(!peer)return;$('status').textContent='capturing…';$('capbtn').disabled=true;
+  const d=await post('api/capture?'+q({anchor,peer}));
+  $('capbtn').disabled=false;await loadState();
+  if(d.ok){loadCompare();draw();}else $('status').textContent='capture failed for this pair'+(d.error?`: ${d.error}`:'');
+};
+
+/* ---------- network map ---------- */
+let MAP=null,mapTimer=null;
+const SVGNS='http://www.w3.org/2000/svg';
+function sv(tag,attrs,parent){const e=document.createElementNS(SVGNS,tag);
+  for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.append(e);return e;}
+function mapLabel(n){return n.alias||n.mac.slice(-5);}
+function ago(s){return s==null?'':s<90?`${s}s ago`:s<5400?`${Math.round(s/60)} min ago`:s<172800?`${Math.round(s/3600)} h ago`:`${Math.round(s/86400)} days ago`;}
+const LVW={info:'OK',note:'Note',warn:'Warning'},LVR={info:1,note:2,warn:3};
+function pairWord(a,b){const ps=pairSum(a,b);if(!ps)return null;
+  const tags=(ps.tags||[]).filter(Boolean);return {lv:ps.level,txt:(LVW[ps.level]||ps.level)+(tags.length?`: ${tags.join(', ')}`:'')};}
+async function loadMap(){
+  const mesh=$('mesh').checked;
+  try{MAP=await (await fetch('api/map'+(mesh?'?mesh=1':''))).json();}catch(e){return;}
+  $('mapnote').textContent=MAP.stale&&MAP.stale.length?`no answer from ${MAP.stale.map(nm).join(', ')} (rates may be old)`:'';
+  drawMap();
+}
+function scheduleMap(){
+  clearTimeout(mapTimer);
+  const onView=!document.getElementById('page-view').hidden&&document.visibilityState==='visible';
+  if(onView)mapTimer=setTimeout(async()=>{await loadMap();scheduleMap();},$('mesh').checked?60000:30000);
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('page-view').hidden)loadMap();scheduleMap();});
+$('mesh').onchange=()=>{store.set('mesh',$('mesh').checked?'1':'0');
+  $('mapnote').textContent=$('mesh').checked?'asking every adapter…':'';loadMap();scheduleMap();};
+function drawMap(){
+  const box=$('netmap');box.innerHTML='';
+  if(!MAP||!MAP.nodes.length){box.innerHTML='<div class="muted" style="padding:30px 0;text-align:center">no adapters seen yet</div>';return;}
+  const nodes=MAP.nodes,n=nodes.length;
+  const W=Math.max(300,box.clientWidth||900),narrow=W<600;
+  const H=n<=2?130:narrow?(n===3?300:380):(n===3?230:290);
+  const pos={},cx=W/2,cy=H/2;
+  if(n===1)pos[nodes[0].mac]=[cx,cy];
+  else if(n===2){pos[nodes[0].mac]=[W*0.3,cy];pos[nodes[1].mac]=[W*0.7,cy];}
+  else{    // local first, the rest round an ellipse: from the left on wide screens, from the top on narrow ones
+    const rx=narrow?W/2-60:Math.min(W/2-150,330),ry=H/2-(narrow?58:48),t0=narrow?-Math.PI/2:Math.PI;
+    nodes.forEach((nd,i)=>{const t=t0+2*Math.PI*i/n;pos[nd.mac]=[cx+rx*Math.cos(t),cy+ry*Math.sin(t)];});}
+  const svg=sv('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'network map'},box);
+  const eg=sv('g',{},svg),ng=sv('g',{},svg);
+  const R=17;
+  MAP.edges.forEach(e=>{
+    const [x1,y1]=pos[e.a]||[0,0],[x2,y2]=pos[e.b]||[0,0];
+    const g=sv('g',{class:'edge'},eg);
+    const w1=pairWord(e.a,e.b),w2=pairWord(e.b,e.a);
+    const worst=[w1,w2].filter(Boolean).sort((p,q)=>LVR[q.lv]-LVR[p.lv])[0];
+    const low=Math.min(...[e.ab,e.ba].filter(v=>v!=null));
+    const width=e.current&&isFinite(low)?1.6+6.4*Math.min(1,Math.sqrt(low/1200)):1.5;
+    const sel=(anchor===e.a&&peer===e.b)||(anchor===e.b&&peer===e.a);
+    if(sel)sv('line',{x1,y1,x2,y2,class:'e-sel','stroke-width':width+9},g);
+    const ln=sv('line',{x1,y1,x2,y2,class:'e-line lv-'+(worst?worst.lv:'none'),'stroke-width':width},g);
+    if(!e.current)ln.setAttribute('stroke-dasharray','5 5');
+    sv('line',{x1,y1,x2,y2,class:'e-hit'},g);
+    const na=nodes.find(x=>x.mac===e.a),nb=nodes.find(x=>x.mac===e.b);
+    const r=v=>v==null?'?':v+' Mbps';
+    let tip=e.current?`${mapLabel(na)} → ${mapLabel(nb)}: ${r(e.ab)}\n${mapLabel(nb)} → ${mapLabel(na)}: ${r(e.ba)}`
+                     :`${mapLabel(na)} – ${mapLabel(nb)}: no current rate (stored captures only)`;
+    if(w1)tip+=`\nSummary ${mapLabel(na)} → ${mapLabel(nb)}: ${w1.txt}`;
+    if(w2)tip+=`\nSummary ${mapLabel(nb)} → ${mapLabel(na)}: ${w2.txt}`;
+    sv('title',{},g).textContent=tip;
+    if(e.current){          // two numbers round the middle: each is the rate leaving the nearer end
+      const len=Math.hypot(x2-x1,y2-y1)||1,d=Math.min(0.2,20/len);
+      [[e.ab,0.5-d],[e.ba,0.5+d]].forEach(([v,t])=>{if(v==null)return;
+        sv('text',{x:x1+(x2-x1)*t,y:y1+(y2-y1)*t+4,class:'e-rate'},g).textContent=v;});
+    }
+    g.onclick=()=>{
+      let a=e.a,b=e.b;
+      if(anchor===e.b){a=e.b;b=e.a;}
+      else if(anchor!==e.a&&MAP.local!==e.a&&MAP.local===e.b){a=e.b;b=e.a;}
+      setPair(a,b);};
+  });
+  nodes.forEach(nd=>{
+    const [x,y]=pos[nd.mac];
+    const g=sv('g',{class:'node'+(nd.local?' local':'')+(nd.present?'':' past'),transform:`translate(${x},${y})`},ng);
+    if(nd.mac===anchor)sv('circle',{r:R+5,class:'n-sel'},g);
+    else if(nd.mac===peer)sv('circle',{r:R+5,class:'n-peer'},g);
+    sv('circle',{r:R,class:'n-ring'},g);
+    if(nd.role==='CCO')sv('text',{y:3.5,class:'n-badge'},g).textContent='CCO';
+    // label outward from the centre, so edges into the node don't run through it
+    const dx=x-cx,dy=y-cy,side=n>1&&!narrow&&Math.abs(dx)>Math.abs(dy)*1.3;
+    const lx=side?Math.sign(dx)*(R+9):0,anc=side?(dx>0?'start':'end'):'middle';
+    const ly=side?-1:(dy<-1?-(R+24):R+17);
+    const sub=nd.local?'local':nd.present?'':(nd.last_capture?'last capture '+nd.last_capture:'not seen');
+    sv('text',{x:lx,y:ly+(side&&sub?-3:4),class:'n-label','text-anchor':anc},g).textContent=mapLabel(nd);
+    if(sub)sv('text',{x:lx,y:ly+(side?12:18),class:'n-sub','text-anchor':anc},g).textContent=sub;
+    let tip=(nd.alias?`${nd.alias} (${nd.mac})`:nd.mac)+'\n'+
+      [nd.local?'local adapter':null,nd.present?(nd.role||'on the network'):'not on the network now',
+       nd.chipset,nd.firmware].filter(Boolean).join(' · ');
+    if(!nd.present&&nd.last_capture)tip+=`\nlast capture ${nd.last_capture}`;
+    tip+='\nClick to use as the anchor';
+    sv('title',{},g).textContent=tip;
+    g.onclick=()=>setPair(nd.mac,null);
+  });
+}
+async function setPair(a,p){
+  if(a!==anchor){anchor=a;peer=null;await loadState();}
+  if(p&&LINKS.some(l=>l.mac===p)){peer=p;$('peer').value=p;}
+  pairChanged();
+}
+new ResizeObserver(()=>{if(MAP)drawMap();}).observe($('netmap'));
+function fitHeader(){document.documentElement.style.setProperty('--hdr',document.querySelector('header').offsetHeight+'px');}
+window.addEventListener('resize',fitHeader);
+window.addEventListener('scroll',()=>{const r=$('selrow');if(!r)return;
+  const top=parseFloat(getComputedStyle(r).top)||0;r.classList.toggle('stuck',r.getBoundingClientRect().top<=top+0.5&&window.scrollY>0);},{passive:true});
+
+/* ---------- plot ---------- */
+function updateSpan(){const wf=$('mode').value==='waterfall';$('annot').disabled=wf;$('compare').disabled=wf;
+  if(wf&&$('span').value==='-1')$('span').value='21600';
+  $('span').querySelector('option[value="-1"]').disabled=wf;}
+function setBusy(b){['mode','span','annot','compare'].forEach(k=>$(k).disabled=b);if(!b)updateSpan();}
+async function loadCompare(){
+  const sel=$('compare'),keep=sel.value;sel.innerHTML='<option value="">none</option>';
+  if(!peer)return;
+  try{const d=await (await fetch('api/captures?'+q({anchor,peer}))).json();
+    for(let i=d.captures.length-2;i>=0;i--){const o=document.createElement('option');   // newest first, minus the newest itself
+      o.value=d.captures[i];o.textContent=d.labels[i];sel.append(o);}
+    if([...sel.options].some(o=>o.value===keep))sel.value=keep;}catch(e){}
+}
+function draw(){
+  if(!peer)return;
+  const m=$('mode').value,span=$('span').value;
+  store.set('mode',m);store.set('span',span);store.set('annot',$('annot').checked?'1':'0');
+  setBusy(true);$('status').textContent=`rendering (${m})…`;
+  const img=$('plot');
+  img.onload=()=>{setBusy(false);$('status').textContent=`${nm(anchor)} → ${nm(peer)} — ${m} · rendered ${new Date().toLocaleTimeString()}`;};
+  img.onerror=()=>{setBusy(false);$('status').textContent='no captures in the selected span';};
+  img.src='plot.png?'+q({anchor,peer,mode:m,span,plain:$('annot').checked?0:1,compare:$('compare').value,t:Date.now()});
+}
+$('mode').onchange=()=>{updateSpan();draw();};
+$('span').onchange=draw;$('annot').onchange=draw;$('compare').onchange=draw;
+
+/* ---------- daily summary ---------- */
+let sumPoll=null;
+async function loadSummary(){
+  let d;try{d=await (await fetch('api/analysis'+(sumDate?'?date='+sumDate:''))).json();}catch(e){return;}
+  const st=d.status||{};const running=!!st.running;
+  $('sum-run').disabled=running||d.available===false;
+  $('sum-state').textContent=running?'running…':(st.error?`last run failed: ${st.error}`:
+    (st.next_scheduled?`next scheduled run ${st.next_scheduled}`:'scheduled runs off (set a time under Configure)'));
+  const ds=$('sumdate');ds.innerHTML='';
+  (d.dates||[]).forEach((x,i)=>{const o=document.createElement('option');o.value=x;o.textContent=x+(i===0?' (latest)':'');ds.append(o);});
+  ds.disabled=!(d.dates||[]).length;
+  if(d.available===false){SUM=null;$('sum-meta').textContent='';$('sum-msg').textContent='Daily analysis unavailable: '+(d.reason||'module not loaded');}
+  else if(!d.result){SUM=null;$('sum-meta').textContent='';$('sum-msg').textContent='No daily analysis yet — press Run now, or wait for the scheduled run.';}
+  else{
+    SUM=d.result;sumDate=SUM.date;ds.value=SUM.date;
+    $('sum-meta').textContent=`covers ${SUM.window[0]} → ${SUM.window[1]} · profile ${SUM.profile.key} · ${SUM.trigger} run · ${SUM.links.length} pair(s)`;
+    const pm=SUM.profile_match;
+    $('sum-verdict').textContent=pm?pm.verdict:'';
+    $('sum-verdict').className='verdict'+(pm&&pm.best!==SUM.profile.key&&/better/.test(pm.verdict)?' mismatch':'');
+    $('sum-notes').innerHTML=(SUM.notes||[]).map(esc).join('<br>');
+  }
+  if(!SUM){$('sum-verdict').textContent='';$('sum-notes').textContent='';}
+  renderStats();showPairSummary();drawMap();
+  clearTimeout(sumPoll);if(running)sumPoll=setTimeout(loadSummary,3000);
+}
+function showPairSummary(){
+  $('sum-detail').hidden=true;
+  if(!SUM){return;}
+  const l=SUM.links.find(x=>x.anchor===anchor&&x.peer===peer);
+  if(!l){
+    const sk=(SUM.skipped||[]).find(x=>x.anchor===anchor&&x.peer===peer);
+    $('sum-msg').textContent=sk?`${nm(anchor)} → ${nm(peer)} wasn't analysed on ${SUM.date}: ${sk.reason}.`
+      :`No analysis of ${nm(anchor)} → ${nm(peer)} on ${SUM.date}: it had no captures in that 24-hour window.`;
+    return;
+  }
+  $('sum-msg').textContent='';$('sum-detail').hidden=false;
+  $('sum-dtitle').textContent=`${nm(l.anchor)} → ${nm(l.peer)}${l.reduced?' (reduced summary)':''}`;
+  $('sum-findings').innerHTML=l.findings.map(f=>`<li><span class="dot ${esc(f.level)}"></span>${esc(f.text)}</li>`).join('');
+  const img=$('sum-chart');
+  if(l.chart){img.hidden=false;img.src='api/analysis/chart?'+q({date:SUM.date,name:l.chart,t:SUM.generated_at});}
+  else img.hidden=true;
+  $('sum-dtitle').hidden=!!l.chart&&!l.reduced;   // the chart carries its own title
+}
+$('sumdate').onchange=e=>{sumDate=e.target.value;loadSummary();};
+$('sum-run').onclick=async()=>{await post('api/analysis/run');sumDate=null;loadSummary();};
+
+/* ---------- files: capture sets ---------- */
+function pairCell(s){
+  const td=document.createElement('td');
+  td.innerHTML=`<div><b>${esc(nm(s.anchor))}</b> → <b>${esc(nm(s.peer))}</b></div>`+
+    `<div class=mac><code>${esc(s.anchor)}</code> → <code>${esc(s.peer)}</code></div>`;
+  return td;
+}
+function cell(v,cls){const td=document.createElement('td');td.textContent=v;if(cls)td.className=cls;return td;}
+function renderSets(){
+  const cf=document.querySelector('#capfiles tbody');cf.innerHTML='';
+  if(!SETS.length)cf.innerHTML='<tr><td colspan=6 class=muted>no captures stored yet</td></tr>';
+  const rows=SETS.map(s=>({...s,pair:(nm(s.anchor)+' → '+nm(s.peer)).toLowerCase()}));
+  sortRows('capfiles',rows).forEach(s=>{
+    const tr=document.createElement('tr');tr.append(pairCell(s));
+    const c=document.createElement('td');
+    c.innerHTML=`<span class=num>${s.captures}</span>`+
+      `<div class=mac>${s.auto} auto · ${s.manual} manual</div>`;
+    tr.append(c,cell(hsize(s.bytes),'muted num nw'),cell(s.oldest||'–','muted num'),cell(s.newest||'–','muted num'));
+    const td=document.createElement('td');td.style.whiteSpace='nowrap';
+    const dl=document.createElement('a');dl.className='btn';dl.textContent='download';
+    dl.href='api/download?'+q({anchor:s.anchor,peer:s.peer});dl.title='Download this set as a zip of CSV files';
+    const r=document.createElement('button');r.className='sm';r.textContent='retire';
+    r.title='Apply the retire policy above to this set';r.onclick=()=>retire(s.anchor,s.peer);
+    const del=document.createElement('button');del.className='sm danger';del.textContent='delete';
+    del.title='Delete every capture in this set';
+    del.onclick=()=>arm(del,`delete all ${s.captures}?`,()=>post('api/delete?'+q({anchor:s.anchor,peer:s.peer}))
+      .then(r=>{if(!r.ok){$('retstatus').textContent=r.error||'delete failed';return;}$('retstatus').textContent=`${nm(s.anchor)} → ${nm(s.peer)}: deleted ${r.removed} capture(s)`;loadState();}));
+    td.append(dl,document.createTextNode(' '),r,document.createTextNode(' '),del);tr.append(td);cf.append(tr);
+  });
+  markSort('capfiles');
+}
+wireSort('capfiles',renderSets);
+function arm(btn,label,act){
+  if(btn.classList.contains('arm')){act();return;}
+  const orig=btn.textContent;btn.classList.add('arm');btn.textContent=label;
+  setTimeout(()=>{btn.classList.remove('arm');btn.textContent=orig;},4000);
+}
+async function retire(a,p){
+  const t=$('rettype').value,n=$('retn').value;
+  const r=await post('api/retire?'+q({anchor:a,peer:p})+'&'+(t==='count'?'keep=':'days=')+encodeURIComponent(n));
+  if(!r.ok){$('retstatus').textContent=r.error||'retire failed';return;}
+  $('retstatus').textContent=`${nm(a)} → ${nm(p)}: removed ${r.removed}, ${r.remaining} left`;
+  await loadState();
+}
+$('rettype').onchange=()=>{const t=$('rettype').value;
+  $('retunit').textContent=t==='count'?'captures':'days';
+  if(t==='days'&&+$('retn').value>31)$('retn').value=7;
+  if(t==='count'&&+$('retn').value<10)$('retn').value=50;};
+
+/* ---------- files: daily analyses ---------- */
+async function loadAnalyses(){
+  let d;try{d=await (await fetch('api/analyses')).json();}catch(e){return;}
+  ANAS=d.analyses||[];
+  $('anahint').innerHTML=d.available===false?'Daily analysis is unavailable (see the collector log).':
+    `One result per day, each with a chart per pair. The newest <b>${d.keep||'all'}</b> are kept automatically (set under <a href="#configure">Configure</a>).`;
+  renderAnalyses();
+}
+function renderAnalyses(){
+  const tb=document.querySelector('#anafiles tbody');tb.innerHTML='';
+  if(!ANAS.length)tb.innerHTML='<tr><td colspan=6 class=muted>no daily analyses stored yet</td></tr>';
+  sortRows('anafiles',ANAS).forEach(a=>{
+    const tr=document.createElement('tr');
+    tr.append(cell(a.date,'num nw'),cell(a.trigger),cell(a.profile||'–'));
+    const p=document.createElement('td');
+    p.innerHTML=`<span class=num>${a.links}</span><div class=mac>${a.reduced} reduced · ${a.warn} with warnings</div>`;
+    tr.append(p,cell(hsize(a.bytes),'muted num nw'));
+    const td=document.createElement('td');td.style.whiteSpace='nowrap';
+    const op=document.createElement('a');op.className='btn';op.textContent='open';op.href='#view';
+    op.title='Read this day on the View page';op.onclick=()=>{sumDate=a.date;};
+    const dl=document.createElement('a');dl.className='btn';dl.textContent='download';
+    dl.href='api/analysis/download?'+q({date:a.date});dl.title='Download as a zip (JSON + charts)';
+    const del=document.createElement('button');del.className='sm danger';del.textContent='delete';
+    del.title='Delete this day\'s analysis';
+    del.onclick=()=>arm(del,'delete?',()=>post('api/analysis/delete?'+q({date:a.date}))
+      .then(r=>{if(r.ok===false&&r.error){$('aretstatus').textContent=r.error;return;}$('aretstatus').textContent=`deleted ${a.date}`;if(sumDate===a.date)sumDate=null;loadAnalyses();}));
+    td.append(op,document.createTextNode(' '),dl,document.createTextNode(' '),del);tr.append(td);tb.append(tr);
+  });
+  markSort('anafiles');
+}
+wireSort('anafiles',renderAnalyses);
+$('aret').onclick=async()=>{
+  const n=Math.max(1,+$('aretn').value||1);
+  const r=await post('api/analysis/retire?keep='+n);
+  if(r.ok===false){$('aretstatus').textContent=r.error||'retire failed';return;}
+  $('aretstatus').textContent=`removed ${r.removed}`;sumDate=null;loadAnalyses();
+};
+
+/* ---------- configure ---------- */
+function renderAdapters(){
+  const tb=document.querySelector('#adapters tbody');tb.innerHTML='';
+  if(!ADAPTERS.length)tb.innerHTML='<tr><td colspan=3 class=muted>no adapters seen yet</td></tr>';
+  ADAPTERS.forEach(a=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td><input class="alias-in" data-mac="${esc(a.mac)}" value="${esc(a.alias)}" placeholder="(no alias)" maxlength="60" title="A friendly name for ${esc(a.mac)}"></td>`+
+      `<td><code>${esc(a.mac)}</code></td><td class=muted>${a.local?'local':a.present?'on network':'captures only'}</td>`;
+    tb.append(tr);
+  });
+  tb.querySelectorAll('input').forEach(el=>{el.oninput=refreshDirty;});
+}
+const RESETS=new Set();   // settings marked to return to their environment value / default on save
+function fbText(r){const v=r.fallback;return r.type==='bool'?(v?'on':'off'):(v===''?'off':String(v));}
+function srcBadge(r){
+  if(RESETS.has(r.key))return `<span class="src" title="On save, this returns to ${r.fallback_source==='env'?'the environment\'s value':'the default'}">reset to ${esc(fbText(r))}</span>`;
+  if(r.source==='ui')return '<span class="src ui" title="Saved from this page">set here</span>'+
+    ` <button class="linkbtn" data-reset="${esc(r.key)}" title="Return to ${r.fallback_source==='env'?'the environment\'s value':'the default'} (${esc(fbText(r))}) on save">reset</button>`;
+  if(r.source==='env')return `<span class="src env" title="Starting value from the environment (${esc(r.env)}); change it here to override">env</span>`;
+  return '<span class="src" title="Built-in default">default</span>';
+}
+function inputFor(r){
+  const dis=RESETS.has(r.key)?' disabled':'';const t=` title="${esc(r.help)}"`;
+  if(r.type==='profile')return `<select data-key="${r.key}"${dis}${t}>`+r.choices.map(c=>
+    `<option value="${esc(c.key)}"${c.key===r.value?' selected':''}>${esc(c.key)} — ${esc(c.name)}${c.verified?'':' (unverified)'}</option>`).join('')+'</select>';
+  if(r.type==='tz')return `<select data-key="${r.key}"${dis}${t}>`+r.choices.map(c=>
+    `<option value="${esc(c.key)}"${c.key===r.value?' selected':''}>${esc(c.name)}</option>`).join('')+'</select>';
+  if(r.type==='bool')return `<label${t}><input type="checkbox" data-key="${r.key}"${r.value?' checked':''}${dis}> on</label>`;
+  if(r.type==='time')return `<input data-key="${r.key}" value="${esc(r.value)}" placeholder="HH:MM" style="width:90px"${dis}${t}> <span class=muted>in the time zone above</span>`;
+  return `<input type="number" min="0"${r.max!=null?` max="${r.max}"`:''} step="${r.type==='float'?'any':'1'}" data-key="${r.key}" value="${esc(r.value)}" style="width:110px"${dis}${t}>`;
+}
+function valOf(el){return el.type==='checkbox'?el.checked:el.value;}
+function dirtySettings(){
+  if(!CFG)return {};const ch={};
+  document.querySelectorAll('#cfg [data-key]').forEach(el=>{
+    const r=CFG.settings.find(s=>s.key===el.dataset.key);if(!r)return;
+    if(RESETS.has(r.key)){ch[r.key]=null;return;}
+    const v=valOf(el);if(String(v)!==String(r.value))ch[r.key]=v;});
+  return ch;
+}
+function dirtyAliases(){const ch={};
+  document.querySelectorAll('#adapters input[data-mac]').forEach(el=>{
+    const cur=aliasMap[el.dataset.mac]||'';if(el.value.trim()!==cur)ch[el.dataset.mac]=el.value.trim();});
+  return ch;}
+function refreshDirty(){const n=Object.keys(dirtySettings()).length+Object.keys(dirtyAliases()).length;
+  $('cfg-save').disabled=!n;$('cfg-revert').disabled=!n;
+  $('cfg-status').innerHTML=n?`<span class=muted>${n} unsaved change${n>1?'s':''}</span>`:'';}
+function renderSettings(d,msg){
+  if(d!==CFG)RESETS.clear();
+  CFG=d;const tb=document.querySelector('#cfg tbody');tb.innerHTML='';
+  d.settings.forEach(r=>{
+    const tr=document.createElement('tr');
+    const def=r.type==='bool'?(r.default?'on':'off'):(r.default===''?'off':r.default);
+    tr.innerHTML=`<td><span class="prompt">${esc(r.label)}</span><div class=help>${esc(r.help)}</div></td>`+
+      `<td>${inputFor(r)}<div class=help>default ${esc(def)} · <code>${esc(r.env)}</code></div></td><td>${srcBadge(r)}</td>`;
+    tb.append(tr);
+  });
+  tb.querySelectorAll('[data-key]').forEach(el=>{el.oninput=refreshDirty;el.onchange=refreshDirty;});
+  tb.querySelectorAll('[data-reset]').forEach(el=>{el.onclick=()=>{RESETS.add(el.dataset.reset);renderSettings(CFG);};});
+  $('cfg-warn').innerHTML=(d.warnings||[]).map(esc).join('<br>');
+  const dep=document.querySelector('#dep tbody');
+  dep.innerHTML=d.deployment.map(x=>`<tr><td><code>${esc(x.env)}</code></td><td>${esc(x.value)}</td><td><span class="src${x.source==='env'?' env':''}">${x.source==='env'?'env':'default'}</span></td></tr>`).join('');
+  $('cfg-confirm').hidden=true;
+  refreshDirty();if(msg)$('cfg-status').innerHTML=msg;
+}
+async function loadSettings(){
+  await loadState();renderAdapters();
+  try{renderSettings(await (await fetch('api/settings')).json());}catch(e){}
+}
+async function saveAll(){
+  const al=dirtyAliases(),ch=dirtySettings();const msgs=[];
+  if(Object.keys(al).length){
+    const r=await post('api/aliases',al);
+    if(!r.ok){$('cfg-status').innerHTML='<span class=err>'+esc(r.error||'alias save failed')+'</span>';return;}
+    msgs.push(`${Object.keys(al).length} adapter name${Object.keys(al).length>1?'s':''}`);
+  }
+  let d=CFG;
+  if(Object.keys(ch).length){
+    const r=await post('api/settings',ch);
+    if(!r.ok){$('cfg-status').innerHTML='<span class=err>'+(r.errors||[r.error]).map(esc).join('<br>')+'</span>';$('cfg-confirm').hidden=true;
+      if(msgs.length){await loadState();renderAdapters();}return;}
+    d=r;msgs.push(`${Object.keys(ch).length} setting${Object.keys(ch).length>1?'s':''}`);
+  }
+  await loadState();renderAdapters();
+  renderSettings(d,`<span class=okmsg>saved ${msgs.join(' and ')} — applied now</span>`);
+  loadStatus();
+}
+$('cfg-save').onclick=()=>{
+  const ch=dirtySettings();
+  if('reg_profile' in ch){const r=CFG.settings.find(s=>s.key==='reg_profile');
+    $('cfg-newprof').textContent=ch.reg_profile===null?r.fallback:ch.reg_profile;$('cfg-confirm').hidden=false;return;}
+  saveAll();
+};
+$('cfg-yes').onclick=saveAll;
+$('cfg-no').onclick=()=>{$('cfg-confirm').hidden=true;};
+$('cfg-revert').onclick=()=>{RESETS.clear();renderAdapters();renderSettings(CFG);};
+
+/* ---------- about: profile ---------- */
+async function loadProfileInfo(){
+  let d;try{d=await (await fetch('api/profile')).json();}catch(e){return;}
+  const p=d.active,groups={};
+  p.bands.forEach(b=>{(groups[b.service]=groups[b.service]||[]).push(b);});
+  let h=`<p class=intro>Active profile: <b>${esc(p.key)}</b> — ${esc(p.name)}. Notch margin ${p.guard_mhz} MHz either side; power step at ${p.psd_step_mhz} MHz.</p>`;
+  h+='<div class=tablewrap><table><thead><tr><th>service</th><th>bands (MHz)</th></tr></thead><tbody>';
+  Object.entries(groups).forEach(([svc,bs])=>{
+    h+=`<tr><td>${esc(svc)}</td><td class=svc>`+bs.map(b=>`${svc==='amateur'||svc==='CB'?esc(b.name)+' ':''}${b.lo}–${b.hi}${b.kind==='reduced'?' (reduced, not notched)':''}${b.verified?'':' *'}`).join(' · ')+'</td></tr>';
+  });
+  if(p.dynamic_watch.length)h+=`<tr><td>broadcast (watched for dynamic switch-offs)</td><td class=svc>${p.dynamic_watch.map(b=>`${esc(b.name)} ${b.lo}–${b.hi}`).join(' · ')}</td></tr>`;
+  h+='</tbody></table></div>';
+  if(p.bands.some(b=>!b.verified))h+='<p class=caption>* not yet verified against measurements from an adapter sold for this region.</p>';
+  if(p.notes.length)h+='<p class=caption>'+p.notes.map(esc).join('<br>')+'</p>';
+  h+='<p class=caption>Other profiles: '+d.profiles.filter(x=>x.key!==p.key).map(x=>`<b>${esc(x.key)}</b> (${esc(x.name)})`).join(' · ')+'. Switch under <a href="#configure">Configure</a>.</p>';
+  $('prof-info').innerHTML=h;
+}
+
+/* ---------- status + badges ---------- */
+function decoderCheck(d){
+  if(!d||d.state==='off')return 'off';
+  if(d.state==='pending')return 'pending (runs shortly after start)';
+  const when=fmtDur(d.age_s)+' ago';
+  if(d.state==='ok')return `<span style="color:var(--ok)">OK</span> · ${(d.match*100).toFixed(1)}% identical · ${when}`;
+  return `<span style="color:var(--bad);font-weight:600">${d.state==='fail'?'FAIL':'ERROR'}</span> · ${esc(d.error||'')} · ${when}`;
+}
+const STATUS_GROUPS=[
+  ['Host',[
+    ['host','Host name and address of the machine running pln-monitor, and the web UI port.',
+      s=>`${esc(s.host)}${s.ip?' ('+s.ip+')':''} :${s.web_port}`],
+    ['version','pln-monitor version and, if run from a git checkout, the commit.',s=>esc(s.version||'–')],
+    ['server time','The host\'s clock, shown in the configured time zone.',s=>s.server_time],
+    ['time zone','The zone every time here is shown in, and that the daily analysis time and its day/night split use (set under Configure). Stored data and capture file names stay in UTC.',
+      s=>{const z=s.time_zone||{};return esc(z.setting==='host'?`host (${z.name})`:(z.name||'UTC'));}],
+    ['uptime','How long the collector process has been running since its last start.',s=>fmtDur(s.uptime_s)],
+    ['memory (RSS)','Resident memory used by the collector process (including the web UI and the analysis).',s=>hsize(s.rss_bytes)],
+    ['disk free','Free space on the filesystem holding the data directory (captures, analyses, settings).',s=>hsize(s.disk_free_bytes)],
+  ]],
+  ['Powerline network',[
+    ['interface','The host network interface the HomePlug management messages go out on (PLC_IFACE). The local adapter must be reachable on it.',s=>esc(s.iface)],
+    ['adapters','Adapters currently discovered: the local one plus the stations in its topology.',s=>s.adapters],
+    ['poll age','Seconds since each background poll last completed: topology (PHY rates), link stats, tone maps. Large values mean a poll is stuck or failing.',
+      s=>Object.entries(s.poll_age||{}).map(([k,v])=>`${k} ${v}s`).join(' · ')||'–'],
+  ]],
+  ['Prometheus',[
+    ['metrics endpoint','The Prometheus endpoint. Point Prometheus at it to keep long-term history.',
+      s=>`<a href="http://${location.hostname}:${s.metrics_port}/metrics" target="_blank">:${s.metrics_port}/metrics</a>`],
+    ['last scraped','When /metrics was last requested, and by which address. "never" means nothing is collecting the metrics yet.',
+      s=>{const p=s.prometheus||{};return p.last_age!=null?`${fmtDur(p.last_age)} ago by ${esc(p.client)}`:'never (since start)';}],
+    ['scrapes','How many times /metrics has been requested since the collector started.',s=>(s.prometheus||{}).scrapes??'–'],
+  ]],
+  ['Captures',[
+    ['cadence','How often link statistics are scraped, and how often tone maps are captured (spectral). "both directions" when reverse-direction captures are on.',
+      s=>`scrape ${s.scrape_interval}s · spectral ${s.spectral_interval?s.spectral_interval+'s':'on-demand'}${s.reverse_captures?' · both directions':''}`],
+    ['last auto-capture','Time since the last scheduled tone-map capture. More than about three capture intervals suggests captures are failing.',
+      s=>s.last_auto_age!=null?fmtDur(s.last_auto_age)+' ago':'–'],
+    ['captures stored','Number of stored capture files and the space they take (see Files).',s=>`${s.captures_total} (${hsize(s.captures_bytes)})`],
+    ['retention pass','Retention (scheduled captures past their age limit, links over their capture cap, daily analyses beyond the number kept) runs as one batch: at startup, then every hour of uptime, and straight after each daily analysis. Retiring from the Files tab is immediate.',
+      s=>{const r=s.retention||{};return r.last_age!=null?`${fmtDur(r.last_age)} ago (removed ${r.last_removed??0})`+(r.next_in!=null?` · next in ${fmtDur(Math.max(0,r.next_in))}`:''):'–';}],
+  ]],
+  ['Checks and analysis',[
+    ['decoder check','Cross-checks our tone-map decoder (plctone) against an independent reader (int6ktone) below 30 MHz. A failure means carrier numbering can\'t be trusted, and the daily analysis is skipped.',
+      s=>decoderCheck(s.decoder_check)],
+    ['regulatory profile','Which bands are treated as regulatory notches rather than channel gaps (change under Configure).',
+      s=>esc(s.reg_profile?s.reg_profile.key+' — '+s.reg_profile.name:'–')],
+    ['daily analysis','When the daily gap analysis runs (in the configured time zone), if scheduled, and the next run.',
+      s=>s.analysis_time?s.analysis_time+' '+esc((s.time_zone||{}).name||'')+((s.analysis_run||{}).next_scheduled?` · next ${s.analysis_run.next_scheduled}`:''):'off'],
+    ['last analysis run','The most recent analysis run since the collector started: when, how it was started, how long it took and how many pairs it covered.',
+      s=>{const a=s.analysis_run;if(!a)return 'analysis unavailable';if(a.running)return 'running now';
+        if(a.last_run_age==null)return 'none since start';
+        return `${fmtDur(a.last_run_age)} ago · ${esc(a.trigger)} · ${a.duration_s}s · ${a.pairs??'?'} pairs`+(a.error?` · <span style="color:var(--bad)">${esc(a.error)}</span>`:'');}],
+    ['analyses stored','Daily analysis results kept on disk (see Files), and the space they take.',
+      s=>{const a=s.analysis_run;return a?`${a.stored} (${hsize(a.stored_bytes)})`:'–';}],
+  ]],
+  ['Software',[
+    ['python','Python version running the collector.',s=>esc((s.software||{}).python||'–')],
+    ['numpy / matplotlib','Versions of the libraries that draw the graphs and run the daily analysis. Missing means those features are unavailable.',
+      s=>{const w=s.software||{};return `${esc(w.numpy||'missing')} / ${esc(w.matplotlib||'missing')}`;}],
+    ['settings file','Where settings saved from the Configure page are kept.',s=>`<code>${esc(s.settings_file||'–')}</code>`],
+  ]],
+];
+function wideTable(title,desc,head,rows){
+  return `<div class="card wide"><h3 title="${esc(desc)}">${title}</h3><div class=tablewrap><table><thead><tr>`+
+    head.map(([h,d])=>`<th title="${esc(d)}">${h}</th>`).join('')+'</tr></thead><tbody>'+
+    (rows.length?rows.join(''):`<tr><td colspan=${head.length} class=muted>none</td></tr>`)+'</tbody></table></div></div>';
+}
+function adaptersCard(s){
+  return wideTable('Adapters','Every adapter pln-monitor knows of. Role, chipset and firmware come from the local adapter\'s topology, polled every scrape interval; adapters it can\'t see show only what captures tell us.',
+    [['adapter','Alias and MAC address.'],['role','CCO = central coordinator (manages the network), STA = station; local = attached to this host.'],
+     ['chipset','The powerline chip.'],['firmware','Firmware version the adapter reports.'],['last seen','Time since the adapter last appeared in the topology.']],
+    (s.adapter_info||[]).map(a=>`<tr><td><b>${esc(a.alias||'')}</b>${a.alias?'<div class=mac>':''}<code>${esc(a.mac)}</code>${a.alias?'</div>':''}</td>`+
+      `<td>${esc(a.role||'–')}${a.location==='LOC'?' · local':''}</td><td>${esc(a.chipset||'–')}</td>`+
+      `<td><code>${esc(a.firmware||'–')}</code></td><td>${a.last_seen_age!=null?fmtDur(a.last_seen_age)+' ago':'not seen since start'}</td></tr>`));
+}
+function commandsCard(s){
+  return wideTable('Command health','How the open-plc-utils tools have fared since the collector started. A failing or timing-out tool explains stale poll ages and missing captures.',
+    [['tool','The command, and where it was found on this host.'],['ok','Calls that succeeded.'],['failed','Calls that exited with an error (or could not run).'],
+     ['no tone map','plctone / int6ktone calls the adapter answered with "Bad TMSLOT": it had no tone map for that link just then, usually while the link re-negotiates. Not a fault; the next capture normally works.'],
+     ['timed out','Calls with no reply within the timeout.'],['busy','Calls that waited too long for another request of the same kind to finish.'],['last problem','The most recent error, and when.']],
+    Object.entries(s.commands||{}).map(([t,c])=>`<tr><td><code>${esc(t)}</code><div class=mac>${esc(c.path||'not found on PATH')}</div></td>`+
+      `<td class=num>${c.ok}</td><td class=num${c.fail?' style="color:var(--bad)"':''}>${c.fail}</td><td class=num>${c.no_tonemap??0}</td><td class=num${c.timeout?' style="color:var(--warn)"':''}>${c.timeout}</td><td class=num>${c.busy}</td>`+
+      `<td>${c.last_error?`${esc(c.last_error)} <span class=muted>(${fmtDur(c.last_error_age)} ago)</span>`:'<span class=muted>none</span>'}</td></tr>`));
+}
+async function loadStatus(){
+  try{
+    const s=await (await fetch('api/status')).json();
+    $('srv').innerHTML=STATUS_GROUPS.map(([g,items])=>`<div class=card><h3>${g}</h3><table>`+
+      items.map(([k,desc,fn])=>`<tr title="${esc(desc)}"><td class=k><span>${k}</span></td><td>${fn(s)}</td></tr>`).join('')+
+      '</table></div>').join('')+adaptersCard(s)+commandsCard(s);
+    const ma=$('metrics-addr');if(ma&&s.metrics_port)ma.textContent=`${location.hostname}:${s.metrics_port}/metrics`;
+    const dc=s.decoder_check||{},bd=$('b-dec');
+    const dmap={ok:['ok','OK'],fail:['bad','FAIL'],error:['bad','ERROR'],pending:['','pending'],off:['','off']};
+    const [cls,txt]=dmap[dc.state]||['','?'];bd.className='badge '+cls;bd.innerHTML=`decoder <b>${txt}</b>`;
+    const ap=$('about-prof');if(ap)ap.textContent=s.reg_profile?`${s.reg_profile.key} (${s.reg_profile.name})`:'–';
+    const av=$('about-version');if(av)av.textContent=s.version||'';
+    $('b-prof').innerHTML=`profile <b>${esc(s.reg_profile?s.reg_profile.key:'?')}</b>`;
+    const bc=$('b-cap');
+    if(!s.spectral_interval){bc.className='badge';bc.innerHTML='capture <b>on-demand</b>';}
+    else if(s.last_auto_age==null){bc.className='badge';bc.innerHTML='capture <b>pending</b>';}
+    else{const stale=s.last_auto_age>3*s.spectral_interval;bc.className='badge'+(stale?' warn':' ok');
+      bc.innerHTML=`captured <b>${fmtDur(s.last_auto_age)} ago</b>`;}
+  }catch(e){}
+}
+
+/* ---------- files: export and import ---------- */
+$('exp-scope').onchange=()=>{$('exp-btn').href='api/export?'+q({scope:$('exp-scope').value});};
+let IMP=null;            // the plan of the staged import
+async function loadAuth(){
+  try{AUTH=await (await fetch('api/auth')).json();}catch(e){}
+  $('tok-note').hidden=!AUTH.token_required;
+  $('imp').hidden=!AUTH.import_available;$('imp-off').hidden=AUTH.import_available;
+  if(!AUTH.import_available)$('imp-off').innerHTML='<b>Import</b> from this page is only available when the server '+
+    'has an access token set (<code>PLC_UI_TOKEN</code>), because it writes files on the server. Without one, use the '+
+    'command line: <code>python3 collector/bundle.py import FILE</code>.';
+}
+$('tok-forget').onclick=()=>{store.del('token');$('tok-forget').textContent='forgotten';};
+$('imp-file').onchange=()=>{$('imp-check').disabled=!$('imp-file').files.length;$('imp-status').textContent='';};
+$('imp-check').onclick=async()=>{
+  const f=$('imp-file').files[0];if(!f)return;
+  if(AUTH.import_max_mb&&f.size>AUTH.import_max_mb*1048576){
+    $('imp-status').innerHTML=`<span class=err>${esc(f.name)} is ${hsize(f.size)}; this server accepts up to ${AUTH.import_max_mb} MB (PLC_IMPORT_MAX_MB).</span>`;return;}
+  $('imp-check').disabled=true;$('imp-status').textContent=`uploading and checking ${f.name} (${hsize(f.size)})…`;
+  $('imp-plan').hidden=true;
+  let r;try{r=await post('api/import?'+q({scope:$('imp-scope').value}),f,'application/zip');}
+  catch(e){r={ok:false,error:'upload failed (connection closed)'};}
+  $('imp-check').disabled=false;
+  if(!r.ok){IMP=null;$('imp-status').innerHTML='<span class=err>Refused: '+esc(r.error||'check failed')+'</span>';return;}
+  IMP=r.plan;IMP.choices={};$('imp-status').textContent='';renderPlan();
+};
+const KINDS={captures:'captures',analyses:'daily analyses',aliases:'adapter names',settings:'settings'};
+const KIND1={captures:'capture',analyses:'daily analysis',aliases:'adapter name',settings:'setting'};
+function renderPlan(){
+  const p=IMP,el=$('imp-plan');if(!p){el.hidden=true;return;}
+  const src=p.source||{};let h=`<h3>Check passed: ${esc(src.host||'?')}, exported ${esc(src.exported_utc||'?')}</h3>`+
+    `<div class=subhint>app ${esc(src.app_version||'?')} · bundle holds ${esc(src.scope||'?')} · importing ${esc(p.scope)}. Nothing has changed yet.</div>`;
+  h+='<table class="imp-sum"><thead><tr><th></th><th>new</th><th>identical (skipped)</th><th>conflicts</th></tr></thead><tbody>';
+  Object.entries(p.counts).forEach(([k,c])=>{if(c.new+c.identical+c.conflict)
+    h+=`<tr><td>${KINDS[k]||esc(k)}</td><td class=num>${c.new}</td><td class=num>${c.identical}</td><td class=num>${c.conflict}</td></tr>`;});
+  h+='</tbody></table>';
+  const rt=p.retire||{};
+  if(rt.captures_age||rt.captures_cap||rt.analyses)
+    h+=`<p class=warnmsg>Under the current retention settings, applying this will then remove ${rt.captures_age} imported `+
+      `scheduled capture(s) older than ${rt.max_age_h} h, ${rt.captures_cap} over the ${rt.keep}-per-set cap, and `+
+      `${rt.analyses} daily analysis day(s) beyond the newest ${rt.analysis_keep}. Change the retention under Configure first to keep more.</p>`;
+  (p.env_overrides||[]).forEach(o=>{h+=`<p class=subhint>${esc(o.label)}: the imported value <b>${esc(o.imported)}</b> `+
+    `will be used instead of <b>${esc(o.env_value)}</b> from the environment (<code>${esc(o.env)}</code>).</p>`;});
+  (p.warnings||[]).forEach(w=>{h+=`<p class=warnmsg>${esc(w)}</p>`;});
+  if(p.conflicts.length){
+    h+=`<h3>${p.conflicts.length} conflict${p.conflicts.length>1?'s':''}: choose which copy to keep</h3>`+
+      '<div class=panel><button class=sm id="imp-all-i">take all imported</button><button class=sm id="imp-all-e">keep all existing</button>'+
+      '<span class=muted id="imp-left"></span></div><div class=tablewrap><table class="imp-conf"><thead><tr>'+
+      '<th>item</th><th>existing</th><th>imported</th><th>keep</th></tr></thead><tbody>';
+    p.conflicts.forEach((c,i)=>{const kind=KIND1[c.kind]||c.kind;
+      h+=`<tr><td>${esc(kind)} <b>${esc(c.name)}</b>${c.link?`<div class=mac>${esc(c.link)}</div>`:''}</td>`+
+        `<td>${esc(c.existing)}</td><td>${esc(c.imported)}</td><td>`+
+        `<label><input type=radio name="ic${i}" value="existing" data-id="${esc(c.id)}"> existing</label>`+
+        `<label><input type=radio name="ic${i}" value="imported" data-id="${esc(c.id)}"> imported</label></td></tr>`;});
+    h+='</tbody></table></div>';
+  }
+  if(p.environment)h+='<details><summary class=subhint>The source server\'s environment (for reference; never applied)</summary>'+
+    `<pre class=env>${esc(p.environment)}</pre></details>`;
+  h+='<div class=panel style="margin-top:10px"><button class=primary id="imp-apply">Apply import</button> '+
+    '<button id="imp-cancel">Cancel</button> <span id="imp-astatus"></span></div>';
+  el.innerHTML=h;el.hidden=false;
+  el.querySelectorAll('input[type=radio]').forEach(r=>{
+    if(IMP.choices[r.dataset.id]===r.value)r.checked=true;
+    r.onchange=()=>{IMP.choices[r.dataset.id]=r.value;impLeft();};});
+  const all=v=>{p.conflicts.forEach(c=>{IMP.choices[c.id]=v;});renderPlan();};
+  if($('imp-all-i')){$('imp-all-i').onclick=()=>all('imported');$('imp-all-e').onclick=()=>all('existing');}
+  $('imp-apply').onclick=applyImport;
+  $('imp-cancel').onclick=async()=>{await post('api/import/cancel',{id:IMP.id});IMP=null;renderPlan();
+    $('imp-status').textContent='import cancelled; nothing changed';};
+  impLeft();
+}
+function impLeft(){
+  const left=IMP.conflicts.filter(c=>!IMP.choices[c.id]).length;
+  if($('imp-left'))$('imp-left').textContent=left?`${left} still to decide`:'all decided';
+  $('imp-apply').disabled=left>0;
+}
+async function applyImport(){
+  $('imp-apply').disabled=true;$('imp-astatus').textContent='applying…';
+  const r=await post('api/import/apply',{id:IMP.id,choices:IMP.choices});
+  if(!r.ok){$('imp-astatus').innerHTML='<span class=err>'+esc(r.error||'apply failed')+'</span>';$('imp-apply').disabled=false;return;}
+  const x=r.report,rt=x.retired||{};IMP=null;$('imp-plan').hidden=true;$('imp-file').value='';$('imp-check').disabled=true;
+  $('imp-status').innerHTML=`<span class=okmsg>Imported: ${x.added} added, ${x.replaced} replaced, ${x.kept} kept as they were, `+
+    `${x.identical} identical skipped.</span>`+((rt.captures_age||rt.captures_cap||rt.analyses)?
+    ` Retention then removed ${rt.captures_age+rt.captures_cap} capture(s) and ${rt.analyses} analysis day(s).`:'');
+  loadState();loadAnalyses();loadStatus();
+}
+
+/* ---------- start ---------- */
+(async()=>{
+  const m=store.get('mode'),sp=store.get('span');
+  if(m==='spectrum'||m==='waterfall')$('mode').value=m;           // older view names fall back to spectrum
+  if(sp&&$('span').querySelector(`option[value="${sp}"]`))$('span').value=sp;
+  $('annot').checked=store.get('annot')!=='0';updateSpan();
+  const ex=$('example');ex.onerror=()=>{ex.style.display='none';};ex.src='api/example.png';
+  loadAuth();fitHeader();
+  $('mesh').checked=store.get('mesh')==='1';
+  anchor=store.get('anchor');
+  await loadState();
+  if(!ADAPTERS.some(a=>a.mac===anchor)){anchor=null;await loadState();}
+  await loadSummary();
+  pairChanged();
+  showTab();
+  loadMap();
+})();
+loadStatus();setInterval(loadStatus,10000);
+</script>

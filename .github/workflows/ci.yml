@@ -1,0 +1,57 @@
+# Build and test every push to main and every pull request. Publishes nothing.
+#
+#   test   the plctone patch's replay test, then tests/run.sh (no hardware needed)
+#   image  the container image, built natively on amd64 and arm64, checked with
+#          tests/container.sh
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install numpy and matplotlib
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-numpy python3-matplotlib
+      - name: Build the patched open-plc-utils tools (runs the patch's replay test)
+        run: bash plctone-patch/build.sh --src "$RUNNER_TEMP/open-plc-utils"
+      - name: Test suite
+        run: bash tests/run.sh --opu "$RUNNER_TEMP/open-plc-utils"
+
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the image (${{ matrix.arch }})
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          build-args: PLN_COMMIT=${{ github.sha }}
+          load: true
+          tags: pln-monitor:ci
+          cache-from: type=gha,scope=ci-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=ci-${{ matrix.arch }}
+      - name: Check the image
+        run: bash tests/container.sh pln-monitor:ci

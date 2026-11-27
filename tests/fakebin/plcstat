@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Fake plcstat for the tests: replays samples/. Logs its arguments to
+# $PLN_TEST_DIR/argv.log. If $PLN_TEST_DIR/drop-station exists, the topology
+# omits the remote adapter (an adapter leaving the network).
+S="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../samples" && pwd)"
+echo "plcstat $*" >> "${PLN_TEST_DIR:?}/argv.log"
+for a in "$@"; do
+  if [ "$a" = "-t" ]; then
+    if [ -f "$PLN_TEST_DIR/drop-station" ]; then grep -v "02:00:00:00:A0:02" "$S/topology.txt"; else cat "$S/topology.txt"; fi
+    exit 0
+  fi
+done
+exec cat "$S/linkstats.txt"

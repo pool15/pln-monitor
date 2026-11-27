@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+build/
+
+# Env / secrets
+.env
+
+# Captures / runtime data
+/data/*
+!/data/.gitkeep
+
+# open-plc-utils source, cloned by plctone-patch/build.sh
+/open-plc-utils/
+/plctone-patch/open-plc-utils/
+
+# OS
+.DS_Store

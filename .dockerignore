@@ -1,0 +1,13 @@
+# Only what deploy/Dockerfile copies is needed; keep the build context small and
+# keep local data, checkouts and secrets out of it.
+.git
+.env
+**/__pycache__
+**/*.pyc
+open-plc-utils/
+data/
+tests/
+tools/
+docs/
+grafana/
+deploy/

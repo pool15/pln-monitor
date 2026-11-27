@@ -1,0 +1,4 @@
+# The open-plc-utils commit pln-monitor is built and tested against. The patch,
+# its test, plctone-patch/build.sh, the Dockerfile and CI all read this file.
+OPU_REPO=https://github.com/qca/open-plc-utils.git
+OPU_COMMIT=5e0295719d70058221273ac0e780fcd82e28ea0f

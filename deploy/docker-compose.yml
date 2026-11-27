@@ -1,0 +1,35 @@
+# pln-monitor from its published image.
+#
+# Put this file and .env.example in one folder, then:
+#
+#   cp .env.example .env        # set PLC_IFACE to the interface your adapter is on
+#   docker compose up -d
+#
+# The container shares the host's network (HomePlug management frames are raw
+# layer 2, not IP) and keeps one capability, CAP_NET_RAW, which only the three
+# open-plc-utils tools in the image can use. Don't add no-new-privileges: it
+# stops that capability from working (docs/design.md, "Container privileges").
+name: pln-monitor
+
+services:
+  pln-monitor:
+    # 0.1 follows the newest 0.1.x release; pin a full version (e.g. 0.1.0) to
+    # update only when you choose.
+    image: ghcr.io/pool15/pln-monitor:0.1
+    network_mode: host                  # raw L2 needs the host's interfaces
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]                  # for plcstat/plctone/int6ktone only (file capability)
+    read_only: true                     # the image can't be changed at run time
+    tmpfs:
+      - /tmp                            # plot scratch files and matplotlib's cache
+    env_file: .env                      # PLC_IFACE and any other settings
+    volumes:
+      - pln_data:/data                  # captures, analyses, settings, names
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  pln_data:

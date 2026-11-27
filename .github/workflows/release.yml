@@ -1,0 +1,200 @@
+# Publish a release: on a pushed tag vMAJOR.MINOR.PATCH, or when called by
+# rebuild.yml for a base-image refresh. See docs/releasing.md.
+#
+#   meta     version, commit and which moving tags (MAJOR.MINOR, latest) to set
+#   test     the same checks as CI, on the tagged commit
+#   build    the image natively on amd64 and arm64, checked, then pushed by digest
+#   publish  one multi-architecture image with its tags, a signed build-provenance
+#            attestation, and the GitHub Release
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag (vMAJOR.MINOR.PATCH), already pushed
+        required: true
+        type: string
+      notes:
+        description: Release notes (default - generated from the commits)
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/pool15/pln-monitor
+
+jobs:
+  meta:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.m.outputs.tag }}
+      version: ${{ steps.m.outputs.version }}
+      commit: ${{ steps.m.outputs.commit }}
+      tags: ${{ steps.m.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: m
+        name: Work out the version and image tags
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "::error::not a release tag: $TAG"; exit 1; }
+          major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]}
+          version=${TAG#v}
+          commit=$(git rev-list -n 1 "$TAG")
+          tags="$IMAGE:$version"
+          # The moving tags only follow the newest release in their range.
+          newest_minor=$(git tag -l "v$major.$minor.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          newest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          [ "$TAG" = "$newest_minor" ] && tags="$tags,$IMAGE:$major.$minor"
+          [ "$TAG" = "$newest" ] && tags="$tags,$IMAGE:latest"
+          {
+            echo "tag=$TAG"
+            echo "version=$version"
+            echo "commit=$commit"
+            echo "tags=$tags"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release $TAG ($commit): $tags"
+
+  test:
+    needs: meta
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.commit }}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-numpy python3-matplotlib
+      - run: bash plctone-patch/build.sh --src "$RUNNER_TEMP/open-plc-utils"
+      - run: bash tests/run.sh --opu "$RUNNER_TEMP/open-plc-utils"
+
+  build:
+    needs: [meta, test]
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.commit }}
+      - uses: docker/setup-buildx-action@v4
+      # No build cache: a release always starts from the current base image and
+      # Debian packages, so a base-image refresh really refreshes.
+      - name: Build (${{ matrix.arch }})
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          pull: true
+          no-cache: true
+          build-args: |
+            PLN_VERSION=${{ needs.meta.outputs.version }}
+            PLN_COMMIT=${{ needs.meta.outputs.commit }}
+          load: true
+          tags: pln-monitor:release
+      - name: Check the image
+        run: bash tests/container.sh pln-monitor:release
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push by digest (${{ matrix.arch }})
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          build-args: |
+            PLN_VERSION=${{ needs.meta.outputs.version }}
+            PLN_COMMIT=${{ needs.meta.outputs.commit }}
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+      - name: Record the digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          retention-days: 1
+
+  publish:
+    needs: [meta, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Combine into one multi-architecture image
+        id: index
+        env:
+          TAGS: ${{ needs.meta.outputs.tags }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          set -euo pipefail
+          args=()
+          IFS=, read -ra list <<< "$TAGS"
+          for t in "${list[@]}"; do args+=(-t "$t"); done
+          for d in *; do args+=("$IMAGE@sha256:$d"); done
+          docker buildx imagetools create "${args[@]}"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.index.outputs.digest }}
+          push-to-registry: true
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          NOTES: ${{ inputs.notes }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          bt='`'
+          image=$(printf 'Image: %s%s:%s%s (linux/amd64, linux/arm64)' "$bt" "$IMAGE" "$VERSION" "$bt")
+          if [ -n "$NOTES" ]; then
+            gh release create "$TAG" --title "$TAG" --notes "$(printf '%s\n\n%s' "$NOTES" "$image")"
+          else
+            gh release create "$TAG" --title "$TAG" --generate-notes --notes "$image"
+          fi

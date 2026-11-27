@@ -1,0 +1,8 @@
+# Weekly pull requests when the GitHub Actions used by the workflows have new
+# versions. The Debian base image is refreshed by rebuild.yml instead.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

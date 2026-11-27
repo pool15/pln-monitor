@@ -1,0 +1,691 @@
+{
+ "_comment": "Regulatory profiles for pln-monitor. Frequencies in MHz, half-open [lo, hi). kind: notch = expected dark (excluded from channel-gap counts); reduced = expected lower loading, not dark. verified: confirmed against tone maps measured on PLP1200s on 2.13.0.53. guard_mhz: empirical margin either side of a notch (measured ~0.1-0.15 MHz on QCA7500). dynamic_watch: bands where time-limited switch-offs are expected (EN 50561-1 dynamic broadcast exclusion). See docs/design.md and docs/qca7500-tone-maps.md.",
+ "default": "uk-eu",
+ "profiles": {
+  "uk-eu": {
+   "name": "UK/EU: EN 50561-1 & EN 50561-3",
+   "psd_step_mhz": 30.0,
+   "guard_mhz": 0.15,
+   "bands": [
+    {
+     "name": "160m",
+     "lo": 1.81,
+     "hi": 2.0,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "80m",
+     "lo": 3.5,
+     "hi": 3.8,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "60m",
+     "lo": 5.2585,
+     "hi": 5.4065,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "40m",
+     "lo": 7.0,
+     "hi": 7.2,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "30m",
+     "lo": 10.1,
+     "hi": 10.15,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "20m",
+     "lo": 14.0,
+     "hi": 14.35,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "17m",
+     "lo": 18.068,
+     "hi": 18.168,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "15m",
+     "lo": 21.0,
+     "hi": 21.45,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "12m",
+     "lo": 24.89,
+     "hi": 24.99,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "10m",
+     "lo": 28.0,
+     "hi": 29.7,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "6m",
+     "lo": 50.0,
+     "hi": 52.0,
+     "service": "amateur",
+     "kind": "reduced",
+     "verified": true
+    },
+    {
+     "name": "aero 2.85",
+     "lo": 2.85,
+     "hi": 3.025,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "aero 3.4",
+     "lo": 3.4,
+     "hi": 3.5,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "aero 4.65",
+     "lo": 4.65,
+     "hi": 4.7,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "aero 5.45",
+     "lo": 5.45,
+     "hi": 5.68,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "aero 6.525",
+     "lo": 6.525,
+     "hi": 6.685,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "aero 8.815",
+     "lo": 8.815,
+     "hi": 8.965,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "aero 10.005",
+     "lo": 10.005,
+     "hi": 10.1,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "aero 11.275",
+     "lo": 11.275,
+     "hi": 11.4,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "aero 13.26",
+     "lo": 13.26,
+     "hi": 13.36,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "aero 17.9",
+     "lo": 17.9,
+     "hi": 17.97,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "aero 21.924",
+     "lo": 21.924,
+     "hi": 22.0,
+     "service": "aeronautical mobile (R)",
+     "kind": "notch",
+     "verified": true
+    },
+    {
+     "name": "CB",
+     "lo": 26.96,
+     "hi": 27.41,
+     "service": "CB",
+     "kind": "notch",
+     "verified": true,
+     "note": "measured notch; not confirmed in the EN 50561-1 text"
+    }
+   ],
+   "dynamic_watch": [
+    {
+     "name": "120m",
+     "lo": 2.3,
+     "hi": 2.495,
+     "service": "broadcast"
+    },
+    {
+     "name": "90m",
+     "lo": 3.2,
+     "hi": 3.4,
+     "service": "broadcast"
+    },
+    {
+     "name": "75m",
+     "lo": 3.9,
+     "hi": 4.0,
+     "service": "broadcast"
+    },
+    {
+     "name": "60m",
+     "lo": 4.75,
+     "hi": 5.06,
+     "service": "broadcast"
+    },
+    {
+     "name": "49m",
+     "lo": 5.9,
+     "hi": 6.2,
+     "service": "broadcast"
+    },
+    {
+     "name": "41m",
+     "lo": 7.2,
+     "hi": 7.45,
+     "service": "broadcast"
+    },
+    {
+     "name": "31m",
+     "lo": 9.4,
+     "hi": 9.9,
+     "service": "broadcast"
+    },
+    {
+     "name": "25m",
+     "lo": 11.6,
+     "hi": 12.1,
+     "service": "broadcast"
+    },
+    {
+     "name": "22m",
+     "lo": 13.57,
+     "hi": 13.87,
+     "service": "broadcast"
+    },
+    {
+     "name": "19m",
+     "lo": 15.1,
+     "hi": 15.8,
+     "service": "broadcast"
+    },
+    {
+     "name": "16m",
+     "lo": 17.48,
+     "hi": 17.9,
+     "service": "broadcast"
+    },
+    {
+     "name": "15m",
+     "lo": 18.9,
+     "hi": 19.02,
+     "service": "broadcast"
+    },
+    {
+     "name": "13m",
+     "lo": 21.45,
+     "hi": 21.85,
+     "service": "broadcast"
+    },
+    {
+     "name": "11m",
+     "lo": 25.67,
+     "hi": 26.1,
+     "service": "broadcast"
+    }
+   ],
+   "notes": [
+    "60m uses the UK allocation span 5.2585-5.4065.",
+    "Aeronautical bands per ITU Appendix 27 / 47 CFR 15.615 Table 1; EN 50561-1 Table A.1 is reported to list the amateur and aeronautical mobile bands."
+   ]
+  },
+  "us-ca": {
+   "name": "US/Canada: FCC Part 15 in-home, HomePlug/IEEE 1901 practice",
+   "psd_step_mhz": 30.0,
+   "guard_mhz": 0.15,
+   "bands": [
+    {
+     "name": "160m",
+     "lo": 1.8,
+     "hi": 2.0,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "80m",
+     "lo": 3.5,
+     "hi": 4.0,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "60m",
+     "lo": 5.3305,
+     "hi": 5.4065,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "40m",
+     "lo": 7.0,
+     "hi": 7.3,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "30m",
+     "lo": 10.1,
+     "hi": 10.15,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "20m",
+     "lo": 14.0,
+     "hi": 14.35,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "17m",
+     "lo": 18.068,
+     "hi": 18.168,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "15m",
+     "lo": 21.0,
+     "hi": 21.45,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "12m",
+     "lo": 24.89,
+     "hi": 24.99,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "10m",
+     "lo": 28.0,
+     "hi": 29.7,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "6m",
+     "lo": 50.0,
+     "hi": 54.0,
+     "service": "amateur",
+     "kind": "reduced",
+     "verified": false,
+     "note": "kind assumed from the UK/EU measurement; unverified for this region"
+    }
+   ],
+   "dynamic_watch": [],
+   "notes": [
+    "FCC Part 15 sets emission limits only for in-home PLC; amateur notching is industry practice (HomePlug/IEEE 1901).",
+    "The 15.615 aeronautical exclusions apply to Access BPL only, so they are not listed.",
+    "60m spans the US channel set 5.3305-5.4065.",
+    "Unverified: no measurements from a US-build unit."
+   ]
+  },
+  "itu-r1": {
+   "name": "ITU Region 1, amateur bands only",
+   "psd_step_mhz": 30.0,
+   "guard_mhz": 0.15,
+   "bands": [
+    {
+     "name": "160m",
+     "lo": 1.81,
+     "hi": 2.0,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "80m",
+     "lo": 3.5,
+     "hi": 3.8,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "60m",
+     "lo": 5.3515,
+     "hi": 5.3665,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "40m",
+     "lo": 7.0,
+     "hi": 7.2,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "30m",
+     "lo": 10.1,
+     "hi": 10.15,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "20m",
+     "lo": 14.0,
+     "hi": 14.35,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "17m",
+     "lo": 18.068,
+     "hi": 18.168,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "15m",
+     "lo": 21.0,
+     "hi": 21.45,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "12m",
+     "lo": 24.89,
+     "hi": 24.99,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "10m",
+     "lo": 28.0,
+     "hi": 29.7,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "6m",
+     "lo": 50.0,
+     "hi": 52.0,
+     "service": "amateur",
+     "kind": "reduced",
+     "verified": false,
+     "note": "kind assumed from the UK/EU measurement; unverified for this region"
+    }
+   ],
+   "dynamic_watch": [],
+   "notes": [
+    "Fallback profile: amateur bands only."
+   ]
+  },
+  "itu-r2": {
+   "name": "ITU Region 2, amateur bands only",
+   "psd_step_mhz": 30.0,
+   "guard_mhz": 0.15,
+   "bands": [
+    {
+     "name": "160m",
+     "lo": 1.8,
+     "hi": 2.0,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "80m",
+     "lo": 3.5,
+     "hi": 4.0,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "60m",
+     "lo": 5.3515,
+     "hi": 5.3665,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "40m",
+     "lo": 7.0,
+     "hi": 7.3,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "30m",
+     "lo": 10.1,
+     "hi": 10.15,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "20m",
+     "lo": 14.0,
+     "hi": 14.35,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "17m",
+     "lo": 18.068,
+     "hi": 18.168,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "15m",
+     "lo": 21.0,
+     "hi": 21.45,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "12m",
+     "lo": 24.89,
+     "hi": 24.99,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "10m",
+     "lo": 28.0,
+     "hi": 29.7,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "6m",
+     "lo": 50.0,
+     "hi": 54.0,
+     "service": "amateur",
+     "kind": "reduced",
+     "verified": false,
+     "note": "kind assumed from the UK/EU measurement; unverified for this region"
+    }
+   ],
+   "dynamic_watch": [],
+   "notes": [
+    "Fallback profile: amateur bands only."
+   ]
+  },
+  "itu-r3": {
+   "name": "ITU Region 3, amateur bands only",
+   "psd_step_mhz": 30.0,
+   "guard_mhz": 0.15,
+   "bands": [
+    {
+     "name": "160m",
+     "lo": 1.8,
+     "hi": 2.0,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "80m",
+     "lo": 3.5,
+     "hi": 3.9,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "60m",
+     "lo": 5.3515,
+     "hi": 5.3665,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "40m",
+     "lo": 7.0,
+     "hi": 7.2,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "30m",
+     "lo": 10.1,
+     "hi": 10.15,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "20m",
+     "lo": 14.0,
+     "hi": 14.35,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "17m",
+     "lo": 18.068,
+     "hi": 18.168,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "15m",
+     "lo": 21.0,
+     "hi": 21.45,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "12m",
+     "lo": 24.89,
+     "hi": 24.99,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "10m",
+     "lo": 28.0,
+     "hi": 29.7,
+     "service": "amateur",
+     "kind": "notch",
+     "verified": false
+    },
+    {
+     "name": "6m",
+     "lo": 50.0,
+     "hi": 54.0,
+     "service": "amateur",
+     "kind": "reduced",
+     "verified": false,
+     "note": "kind assumed from the UK/EU measurement; unverified for this region"
+    }
+   ],
+   "dynamic_watch": [],
+   "notes": [
+    "Fallback profile: amateur bands only."
+   ]
+  }
+ }
+}
