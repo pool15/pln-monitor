@@ -21,6 +21,10 @@ printing the collectors' logs.
 `hostile.py` leaves a capture in collector B that `roundtrip.py` exports, so
 they run in that order.
 
+Before starting the collectors, the runner also builds `/metrics` from the
+sample captures, and checks that `grafana/pln-monitor.grafana-com.json` is up
+to date with `grafana/pln-monitor.json`.
+
 Needs Python 3.11+ with numpy and matplotlib. The tests use ports
 18081/18082 (web) and 19081/19082 (metrics) on 127.0.0.1; set
 `PLN_TEST_PORT_A`, `PLN_TEST_PORT_B`, `PLN_TEST_METRICS_A` and

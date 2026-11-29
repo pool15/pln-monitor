@@ -27,6 +27,15 @@ Either:
 The dashboard has no fixed data source: pick one from the **Data source**
 menu at the top.
 
+### grafana.com version
+
+`pln-monitor.grafana-com.json` is the same dashboard in the format grafana.com's
+dashboard library expects (with `__inputs` and `__requires` sections, so the
+importer is asked for a Prometheus data source). It is generated from
+`pln-monitor.json` by `make-grafana-com.py`; edit `pln-monitor.json` and re-run
+the script rather than editing the generated file. `tests/run.sh` fails if the
+two have drifted apart.
+
 ## Several collectors
 
 The **Job**, **Instance** and **Remote adapter** menus select which

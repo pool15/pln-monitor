@@ -53,6 +53,7 @@ render() {
   echo "PASS render-samples: exposition built from samples/"
 }
 step render-samples render
+step grafana-com python3 "$ROOT/grafana/make-grafana-com.py" --check
 
 # --- two collectors on fake tools ----------------------------------------------
 start() {   # start NAME WEBPORT METRICSPORT [ENV=VALUE...]

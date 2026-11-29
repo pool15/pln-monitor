@@ -47,10 +47,15 @@ new versions.
 4. Watch the Release workflow. When it finishes, the image and the GitHub
    Release are published.
 
-**First release only:** GitHub creates the container package as private. Open
-the package's settings (from the repository's Packages list) and change its
-visibility to public. The image's `org.opencontainers.image.source` label links
+**First release only:** check the container package's visibility (the
+repository's Packages list, then the package's settings). A package created by
+a workflow in a public repository may already be public; if it is private,
+change it to public. The image's `org.opencontainers.image.source` label links
 the package to the repository.
+
+**Dashboard changes:** if `grafana/pln-monitor.json` changed in this release,
+upload `grafana/pln-monitor.grafana-com.json` as a new revision of the
+dashboard on grafana.com.
 
 ## Base-image refreshes
 
