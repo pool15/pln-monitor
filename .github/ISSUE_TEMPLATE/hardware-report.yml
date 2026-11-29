@@ -1,0 +1,101 @@
+name: Hardware report
+description: Tell us how pln-monitor works (or doesn't) with your adapters.
+title: "[hardware] <brand> <model>"
+labels: [hardware]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Most of the details below are on pln-monitor's **Status** page.
+        MAC addresses identify your own devices; replace them (for example with `…:01`, `…:02`) if you'd rather not share them.
+        Never paste device keys (DAK/NMK); pln-monitor doesn't need or show them.
+  - type: input
+    id: adapters
+    attributes:
+      label: Adapter brand and model
+      description: All the models on your powerline network, if they differ.
+      placeholder: e.g. Netgear PLP1200 (x3), TP-Link TL-PA9020
+    validations:
+      required: true
+  - type: input
+    id: chipset
+    attributes:
+      label: Chipset
+      description: From the Status page's adapter list (or `plcstat -t`).
+      placeholder: e.g. QCA7500
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Adapter firmware
+      description: From the Status page's adapter list.
+      placeholder: e.g. MAC-QCA7500-2.13.0.53-02-…
+    validations:
+      required: true
+  - type: dropdown
+    id: decoder
+    attributes:
+      label: Decoder cross-check
+      description: The "decoder" badge at the top of the page, or the decoder check on the Status page.
+      options:
+        - OK
+        - DISAGREE
+        - NOT RUN
+        - Didn't get that far
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: pln-monitor version
+      description: From the Status page.
+      placeholder: e.g. 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How you run it
+      options:
+        - Docker Compose (published image)
+        - Portainer stack (published image)
+        - Image built from a checkout
+        - From source (no container)
+    validations:
+      required: true
+  - type: dropdown
+    id: arch
+    attributes:
+      label: Host architecture
+      options:
+        - x86_64 (amd64)
+        - aarch64 (arm64)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What worked, and what didn't
+      description: Which views and metrics worked; anything missing, wrong or odd-looking.
+    validations:
+      required: true
+  - type: textarea
+    id: topology
+    attributes:
+      label: Output of plcstat -t (optional)
+      description: |
+        `sudo docker run --rm --network host --entrypoint plcstat ghcr.io/pool15/pln-monitor:0.1 -i <iface> -t`
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Collector log (optional)
+      description: The first 40 lines or so of the container's log, plus any errors.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots (optional)
+      description: The network map or a spectrum/waterfall for one link says a lot. Drag images here.

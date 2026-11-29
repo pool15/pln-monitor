@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in pln-monitor doesn't work as described.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: pln-monitor version
+      description: From the Status page.
+      placeholder: e.g. 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How you run it
+      options:
+        - Docker Compose (published image)
+        - Portainer stack (published image)
+        - Image built from a checkout
+        - From source (no container)
+    validations:
+      required: true
+  - type: input
+    id: chipset
+    attributes:
+      label: Adapter chipset and firmware
+      description: From the Status page's adapter list.
+      placeholder: e.g. QCA7500, MAC-QCA7500-2.13.0.53-02-…
+  - type: textarea
+    id: logs
+    attributes:
+      label: Collector log
+      description: The relevant lines of the container's log (`docker compose logs`). Replace MAC addresses if you'd rather not share them.
+      render: text

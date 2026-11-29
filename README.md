@@ -89,6 +89,30 @@ reply. `plctone-patch/` carries the fix, as a patch over upstream, with a
 hardware-free test that proves the decode correct. See
 [docs/qca7500-tone-maps.md](docs/qca7500-tone-maps.md).
 
+## Which adapters work
+
+pln-monitor talks to the adapters with Qualcomm's own management messages
+(through open-plc-utils), so it only works with adapters built on Qualcomm
+(formerly Atheros and Intellon) HomePlug chips.
+
+| Adapters | Expect |
+| --- | --- |
+| QCA7500 (HomePlug AV2), for example Netgear PLP1200 | Works. Tested on the PLP1200 with firmware 2.11, 2.13 and 2.2.2. Other makers' firmware may differ in details; the decoder cross-check flags a mis-read. |
+| Other Qualcomm AV2 chips (QCA7450, QCA7451) | Probably works; untested. |
+| Older Qualcomm HomePlug AV chips (INT6400, QCA7420) | Partly: rates and counters should work, but the tone-map views assume AV2's wider band and will look odd. |
+| Broadcom-based HomePlug adapters, and G.hn adapters | No: they don't answer Qualcomm's management messages. |
+
+To check before installing, ask your adapters with the `plcstat` in the
+published image (replace `eth0` with the interface your adapter is on):
+
+```sh
+sudo docker run --rm --network host --entrypoint plcstat ghcr.io/pool15/pln-monitor:0.1 -i eth0 -t
+```
+
+If it lists your adapters, with their chipsets, pln-monitor can see them; if it
+prints nothing, it can't. Reports from other adapters are very welcome (see
+the issue template for hardware reports).
+
 ## Requirements
 
 - A Linux host on the same Ethernet segment as one of your adapters.
@@ -226,8 +250,8 @@ only available when `PLC_UI_TOKEN` is set.
 - Only links involving an adapter that answers management requests can be
   read; reading a remote pair relays over the powerline and some firmware
   refuses it.
-- Only tested with QCA7500 adapters (Netgear PLP1200 on firmware 2.11, 2.13
-  and 2.2.2); other AV2 chips may differ.
+- Only tested with QCA7500 adapters (Netgear PLP1200); see
+  [Which adapters work](#which-adapters-work).
 - `int6ktone` only reports carriers up to about 30 MHz, so the decoder check
   covers that range.
 
