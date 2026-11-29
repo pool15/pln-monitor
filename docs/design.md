@@ -3,7 +3,10 @@
 This document records how pln-monitor works and, above all, **why** it works
 that way: the goals and constraints, each design decision, and the
 alternatives that were considered and rejected. It describes the project as
-it stands; the git history holds the step-by-step record.
+it stands; the git history holds the step-by-step record. The code and these
+documents were written by Claude, an AI model from Anthropic, with the
+maintainer making the decisions recorded here (see the README's "How this was
+built").
 
 For using the app, see the [README](../README.md). The QCA7500 tone-map
 findings behind several of these decisions are in

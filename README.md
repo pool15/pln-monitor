@@ -14,6 +14,26 @@ throughput is set by the wiring, the noise on it and the modem silicon. What
 it gives you is visibility, so you can tell a poor socket from a noisy charger,
 a regulatory notch from a fault, and see whether moving an adapter helped.
 
+## How this was built
+
+All of pln-monitor's code, tests and documentation were written by Claude, an
+AI model from Anthropic, working with the maintainer in an extended
+conversation. The maintainer set the goals, made the design decisions recorded
+in [docs/design.md](docs/design.md), and tested every release on real Netgear
+PLP1200 adapters before publishing it. The automated tests (`tests/`) and the
+decoder cross-check exist partly because AI-written code needs independent
+checking, and both are run on every change.
+
+The parts best verified against reality are the tone-map decoding (checked
+bit-for-bit against an independent reader, on two firmware versions) and the
+container's security model (tested with and without each privilege). The
+interpretations in the daily analysis (what counts as a regulatory notch or a
+channel gap) are reasoned from public standards and one home's measurements,
+and deserve a sceptical eye.
+
+Bug reports and corrections are welcome, and are especially useful where the
+code meets real hardware.
+
 ## Features
 
 - **Network map.** The adapters on your powerline network, past adapters that
