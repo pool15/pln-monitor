@@ -115,6 +115,25 @@ check("auth says import unavailable without token", json.loads(d) == {"token_req
       "import_available": False, "import_max_mb": 512}, d)
 s, _, d = req(A, "POST", "/api/import?scope=all", b"PK", {**UI, "Content-Type": "application/zip"})
 check("import needs the token on the token server", s == 401, s)
+# A refused upload must get its reply, not a reset connection: the server reads and
+# drops refused bodies up to 16 MiB. 8 MiB is more than loopback's socket buffers
+# hold, so without that the client sees a broken pipe instead of the 401.
+BIG = b"PK" + os.urandom(8 * 1024 ** 2 - 2)
+for label, hdr in (("no token", UI), ("wrong token", {**UI, "X-PLN-Token": "wrong"})):
+    try:
+        s, _, d = req(A, "POST", "/api/import?scope=all", BIG, {**hdr, "Content-Type": "application/zip"})
+        ok = s == 401 and b"access token" in d
+    except OSError as e:
+        s, ok = f"{e.__class__.__name__}: {e}", False
+    check(f"8 MiB upload with {label}: clean 401 reply", ok, s)
+s, _, d = req(A, "POST", "/api/auth/check", b"{}", {**UI, "Content-Type": "application/json"})
+check("token check without token -> 401", s == 401, s)
+s, _, d = req(A, "POST", "/api/auth/check", b"{}", {**UI, "X-PLN-Token": "wrong", "Content-Type": "application/json"})
+check("token check with wrong token -> 401", s == 401, s)
+s, _, d = req(A, "POST", "/api/auth/check", b"{}", {**TOK, "Content-Type": "application/json"})
+check("token check with right token -> ok", s == 200 and json.loads(d) == {"ok": True}, d[:200])
+s, _, d = req(B, "POST", "/api/auth/check", b"{}", {**UI, "Content-Type": "application/json"})
+check("token check on a server without a token -> ok", s == 200 and json.loads(d) == {"ok": True}, d[:200])
 s, _, d = req(A, "POST", "/api/import?scope=all", b"not a zip", {**TOK, "Content-Type": "application/zip"})
 check("import of a non-zip refused cleanly", s == 400 and b"not a zip" in d, d[:200])
 s, _, d = req(A, "POST", "/api/import?scope=all", None,

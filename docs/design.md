@@ -324,8 +324,9 @@ adapters actually do.
 ## 12. Retention
 
 Scheduled captures are kept for a set time (default 24 h), each link has a
-capture cap (default 288), and a set number of daily analyses is kept
-(default 30). Long-term history belongs in Prometheus.
+capture cap (default 320: a day of 5-minute captures is about 288, so the cap
+leaves room for manual captures and an import's overlap before it bites), and
+a set number of daily analyses is kept (default 30). Long-term history belongs in Prometheus.
 
 **Retention runs as one batch**: at startup, every hour of uptime, straight
 after each daily analysis, and after an import. One log line per pass, and

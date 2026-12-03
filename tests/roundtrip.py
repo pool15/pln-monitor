@@ -157,7 +157,7 @@ check("A: an environment value can be changed in the UI", json.loads(d)["ok"] an
 req(A, "POST", "/api/settings", json.dumps({"reg_profile": None}).encode(), TOK)
 s, _, d = req(B, "POST", "/api/settings", json.dumps({"capture_keep": None}).encode(), UI)
 r = setting(B, "capture_keep")
-check("B: reset with no environment value returns to the default", (r["value"], r["source"]) == (288, "default"), r)
+check("B: reset with no environment value returns to the default", (r["value"], r["source"]) == (320, "default"), r)
 s, _, d = req(B, "POST", "/api/settings", json.dumps({"capture_keep": "100"}).encode(), UI)
 
 

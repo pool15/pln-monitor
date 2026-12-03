@@ -171,7 +171,7 @@ SETTINGS_SPEC = {
                           "Keep scheduled captures (h)",
                           "Scheduled (auto) captures older than this are removed. 0 = keep. Manual "
                           "captures are never auto-removed."),
-    "capture_keep": ("PLC_CAPTURE_KEEP", "int", "288",
+    "capture_keep": ("PLC_CAPTURE_KEEP", "int", "320",
                      "Max captures per link",
                      "Safety cap on stored captures per link (auto and manual). 0 = no cap."),
     "analysis_time": ("PLC_ANALYSIS_TIME", "time", "06:00",
@@ -200,7 +200,7 @@ _settings_warnings: list = []    # bad saved values ignored at load
 SLOW = 300
 REVERSE_CAPTURES = False
 CAPTURE_MAX_AGE_H = 24.0
-CAPTURE_KEEP = 288
+CAPTURE_KEEP = 320
 ANALYSIS_TIME = "06:00"
 ANALYSIS_KEEP = 30
 XCHECK_INTERVAL = 3600

@@ -41,6 +41,8 @@ Routes:
         filename of the same pair>: draw that capture over the spectrum
 
   GET  /api/auth                   whether changes need the token; whether UI import is available
+  POST /api/auth/check             JSON {}: succeeds only if the request passes the POST checks
+                                   (the UI's token check before an upload)
   GET  /api/export?scope=config|data|all   the export bundle (zip)
   POST /api/import?scope=          body = a bundle (zip): validate, stage, return the plan
   POST /api/import/apply           JSON {id, choices: {item: "imported"|"existing"}}
@@ -49,7 +51,9 @@ Routes:
 Every POST must carry the header `X-PLN-Request: 1` (a cross-site page can't send it
 without a CORS preflight, which this server never grants) and, when the browser
 sends one, an Origin matching the Host. When PLC_UI_TOKEN is set, every POST must
-also carry it as `X-PLN-Token`; import is only offered when it is set. MACs in
+also carry it as `X-PLN-Token`; import is only offered when it is set. A refused
+POST's body is read and dropped (up to DISCARD_MAX) so the refusal reaches the
+client instead of a reset connection. MACs in
 requests are validated before they reach a path or a command line. Nothing here
 writes to an adapter.
 """
@@ -80,6 +84,7 @@ import bundle              # noqa: E402  (collector/, on sys.path via the collec
 _backend = None  # the collector module, set by start()
 _heavy = threading.BoundedSemaphore(2)   # concurrent plot renders / zip builds
 JSON_MAX = 64 * 1024                     # largest JSON body accepted
+DISCARD_MAX = 16 * 1024 ** 2             # largest refused body read (and dropped) so the reply gets through
 _example_cache: dict = {}  # profile key -> rendered example spectrum PNG (bytes), b"" if unavailable
 
 _INDEX_FILE = os.path.join(_HERE, "index.html")   # the single-page UI (tabs: view, captures, configure, about)
@@ -276,23 +281,45 @@ class WebHandler(BaseHTTPRequestHandler):
             return None
         return a, p
 
+    def _discard_body(self):
+        """Read and drop the body of a request that is being refused unread.
+
+        Closing the connection while the client is still sending makes it see a reset
+        instead of the reply (a browser reports only "connection closed"). Bodies up
+        to DISCARD_MAX are read so the reply arrives cleanly; a larger one isn't read
+        for an unauthorised client, so the reply may not reach it. The UI avoids that
+        case by checking its token (/api/auth/check) before it uploads a bundle."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > DISCARD_MAX:
+            self.close_connection = True
+            return
+        while n > 0:
+            chunk = self.rfile.read(min(n, 65536))
+            if not chunk:
+                break
+            n -= len(chunk)
+
+    def _refuse(self, code: int, msg: str) -> bool:
+        self._discard_body()
+        self._json_err(code, msg)
+        return False
+
     def _authorised(self) -> bool:
         """Checks every POST must pass; sends the error and returns False if not."""
         if self.headers.get("X-PLN-Request") != "1":
-            self._json_err(403, "missing X-PLN-Request header")
-            return False
+            return self._refuse(403, "missing X-PLN-Request header")
         origin = self.headers.get("Origin")
         if origin and origin != "null":
             if urllib.parse.urlparse(origin).netloc.lower() != (self.headers.get("Host") or "").lower():
-                self._json_err(403, "cross-origin request refused")
-                return False
+                return self._refuse(403, "cross-origin request refused")
         elif origin == "null":
-            self._json_err(403, "cross-origin request refused")
-            return False
+            return self._refuse(403, "cross-origin request refused")
         token = _backend.UI_TOKEN
         if token and not hmac.compare_digest(self.headers.get("X-PLN-Token", "").encode(), token.encode()):
-            self._json_err(401, "this server needs its access token for changes")
-            return False
+            return self._refuse(401, "this server needs its access token for changes")
         return True
 
     def _read_json(self):
@@ -485,6 +512,10 @@ class WebHandler(BaseHTTPRequestHandler):
         path, q = self._route()
         if not self._authorised():
             return
+        if path == "/api/auth/check":           # lets the UI confirm its token before a large upload
+            if self._read_json() is None:
+                return
+            return self._send(200, json.dumps({"ok": True}), "application/json")
         if path == "/api/settings":
             changes = self._read_json()
             if changes is None:

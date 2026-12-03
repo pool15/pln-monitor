@@ -1667,7 +1667,7 @@
           "type": "timeseries",
           "id": 27,
           "title": "Time since last good poll",
-          "description": "Age of each source's last successful poll. topology and linkstats follow PLC_SCRAPE_INTERVAL; tonemap follows the spectral interval.",
+          "description": "Age of each source's last successful poll: the oldest it got within each point on the graph. A source polled every 5 minutes shows a steady line near 300 s once each point covers 5 minutes or more, and climbs if polls stop. topology and linkstats follow PLC_SCRAPE_INTERVAL; tonemap follows the spectral interval.",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1678,7 +1678,7 @@
                 "type": "prometheus",
                 "uid": "${datasource}"
               },
-              "expr": "time() - plc_last_poll_timestamp_seconds{job=~\"$job\", instance=~\"$instance\"}",
+              "expr": "max_over_time((time() - plc_last_poll_timestamp_seconds{job=~\"$job\", instance=~\"$instance\"})[$__interval:15s])",
               "legendFormat": "{{instance}} {{source}}",
               "refId": "A",
               "range": true,
@@ -1713,6 +1713,7 @@
               "sort": "desc"
             }
           },
+          "interval": "15s",
           "gridPos": {
             "h": 7,
             "w": 12,

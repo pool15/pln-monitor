@@ -1135,8 +1135,11 @@ $('imp-check').onclick=async()=>{
     $('imp-status').innerHTML=`<span class=err>${esc(f.name)} is ${hsize(f.size)}; this server accepts up to ${AUTH.import_max_mb} MB (PLC_IMPORT_MAX_MB).</span>`;return;}
   $('imp-check').disabled=true;$('imp-status').textContent=`uploading and checking ${f.name} (${hsize(f.size)})…`;
   $('imp-plan').hidden=true;
-  let r;try{r=await post('api/import?'+q({scope:$('imp-scope').value}),f,'application/zip');}
-  catch(e){r={ok:false,error:'upload failed (connection closed)'};}
+  /* Check the token with a small request first: the server can't reliably answer a
+     refused upload of a whole bundle (it would have to read it all to reply). */
+  let r;try{r=await post('api/auth/check',{});
+    if(r.ok)r=await post('api/import?'+q({scope:$('imp-scope').value}),f,'application/zip');}
+  catch(e){r={ok:false,error:'upload failed: the connection closed before the server replied'};}
   $('imp-check').disabled=false;
   if(!r.ok){IMP=null;$('imp-status').innerHTML='<span class=err>Refused: '+esc(r.error||'check failed')+'</span>';return;}
   IMP=r.plan;IMP.choices={};$('imp-status').textContent='';renderPlan();
