@@ -17,6 +17,7 @@ printing the collectors' logs.
 | `smoke.py` | The collector starts, finds the network and serves the web UI, its API, the network map, a matplotlib plot and `/metrics`. Can also be pointed at a running collector (see the script's docstring). |
 | `hostile.py` | Request forgery and token checks, request size limits, settings bounds, hostile MAC addresses (never reach a command line), path traversal, security headers, import gating. |
 | `roundtrip.py` | Export and import through the UI and the CLI: conflicts, choices, retention, cancel, and 23 malicious bundles (zip-slip, symlinks, bad checksums, zip bombs and so on), none of which may change anything. |
+| `counters.py` | The all-links counters never fall: a fall is carried forward, across collector restarts too; bad state files are ignored; SIGTERM saves the state. Runs its own collector. |
 
 `hostile.py` leaves a capture in collector B that `roundtrip.py` exports, so
 they run in that order.

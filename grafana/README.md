@@ -61,7 +61,7 @@ length.)
 | --- | --- | --- |
 | Overview | Collector reachable, adapters on the network, links up, failing polls; an adapter table with identity and PHY rates; a collector table with version, commit, architecture and container | `up`, `plc_member_count`, `plc_link_up`, `plc_poll_ok`, `plc_station_info`, `plc_*_phy_rate_mbps`, `plc_collector_info` |
 | PHY rates | TX and RX PHY rate per link | `plc_tx_phy_rate_mbps`, `plc_rx_phy_rate_mbps` |
-| Errors | PB error ratio, FEC bit-error rate, MPDU traffic and collisions, MPDU failures (the local adapter's totals over all its links) | `plc_tx/rx_*_total`, `plc_rx_fec_ber_pct` |
+| Traffic and errors | Powerline throughput, PB error ratio, FEC bit-error rate, MPDU traffic and collisions, MPDU failures (the local adapter's totals over all its links) | `plc_tx/rx_*_total`, `plc_rx_fec_ber_pct` |
 | Tone maps | Mean bits per carrier, active carriers, band edge, channel gaps per link (local → peer) | `plc_mean_bits_per_carrier`, `plc_active_carriers`, `plc_band_edge_mhz`, `plc_channel_gap_carriers` |
 | Decoder cross-check (collapsed) | Last result (OK, DISAGREE, or NOT RUN when a read failed), match ratio, carrier shift | `plc_tonemap_xcheck_*` |
 | Collector (collapsed) | Poll status, age and duration; memory, CPU, file descriptors, uptime | `plc_poll_*`, `plc_last_poll_timestamp_seconds`, `plc_collector_*` |
@@ -86,6 +86,7 @@ many series); they stay in pln-monitor's own web UI.
 | `plc_{tx,rx}_mpdu_{ackd,fail}_total`, `plc_tx_mpdu_coll_total` | counter | `device` | MPDUs acknowledged, failed, collided |
 | `plc_rx_ber_{pass,fail}_total` | counter | `device` | FEC bits passed and failed |
 | `plc_rx_fec_ber_pct` | gauge | `device` | FEC bit-error rate (percent) |
+| `plc_linkstats_counter_drops_total` | counter | `device` | Times the adapter's totals fell (an adapter left, or the local one restarted) and the collector carried them forward |
 | `plc_active_carriers` | gauge | `peer` | Carriers carrying bits |
 | `plc_mean_bits_per_carrier` | gauge | `peer` | Mean bits per active carrier |
 | `plc_band_edge_mhz` | gauge | `peer` | Highest active carrier |
@@ -98,5 +99,11 @@ many series); they stay in pln-monitor's own web UI.
 | `plc_collector_info` | gauge | `version`, `commit`, `arch`, `python`, `container` | Collector build and runtime (always 1) |
 
 `device` is the local adapter's MAC; `mac` and `peer` are remote adapters'.
+
+The link counters are the local adapter's totals over its current links, so the
+adapter's own figures fall whenever another adapter leaves the network. The
+collector carries them forward so the exported counters never fall (otherwise
+every `rate()` would show a huge false spike); their values therefore differ
+from what `plcstat` prints. See `docs/design.md`, section 7.
 The link-statistics counters are the adapter's own and restart from zero when
 the adapter does.

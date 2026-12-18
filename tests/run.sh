@@ -11,7 +11,7 @@
 # Starts two collectors on loopback ports (A with PLC_UI_TOKEN set and the
 # regulatory profile locked by the environment, B with neither),
 # runs smoke.py, hostile.py and roundtrip.py against them in that order, then
-# stops them. Needs python3 (3.11+) with numpy and matplotlib, and bash.
+# stops them; counters.py runs its own collector. Needs python3 (3.11+) with numpy and matplotlib, and bash.
 # Exits non-zero if anything failed; the collectors' logs are printed then.
 #
 set -uo pipefail
@@ -86,6 +86,7 @@ if [[ " ${failed[*]} " != *" start "* ]]; then
   step hostile python3 "$ROOT/tests/hostile.py"
   step roundtrip python3 "$ROOT/tests/roundtrip.py"
 fi
+step counters python3 "$ROOT/tests/counters.py"
 
 # --- the plctone patch ------------------------------------------------------------
 if [ -n "$OPU" ]; then

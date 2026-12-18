@@ -61,6 +61,7 @@ import ipaddress
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -140,6 +141,7 @@ PRIVATE_FILES = IN_CONTAINER if _priv == "" else _priv in ("1", "true", "yes", "
 CAPTURE_DIR = os.path.join(DATA_DIR, "captures")
 ALIAS_FILE = os.path.join(DATA_DIR, "aliases.json")
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
+COUNTERS_FILE = os.path.join(DATA_DIR, "counter-offsets.json")
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _WEB_DIR = os.path.join(_ROOT, "web")
 _ANALYSIS_DIR = os.path.join(_ROOT, "analysis")
@@ -504,6 +506,7 @@ META = {
     "plc_rx_ber_pass_total": ("counter", "RX FEC bits passed"),
     "plc_rx_ber_fail_total": ("counter", "RX FEC bits failed"),
     "plc_rx_fec_ber_pct": ("gauge", "RX FEC bit-error rate (percent, point-in-time)"),
+    "plc_linkstats_counter_drops_total": ("counter", "Times an all-links counter fell (an adapter left or restarted) and was carried forward"),
     "plc_active_carriers": ("gauge", "Carriers carrying >0 bits in the tone map"),
     "plc_mean_bits_per_carrier": ("gauge", "Mean bits/carrier over active carriers"),
     "plc_band_edge_mhz": ("gauge", "Frequency of the highest active carrier"),
@@ -611,12 +614,92 @@ def _topology_from(cap: dict):
     return list(topology_parse.to_metrics(cap)), local, stations
 
 
-def build_linkstats(text: str, device: str | None):
+def build_linkstats(text: str, device: str | None, guard: "_CounterGuard | None" = None):
     cap = linkstats_parse.parse(text)
     labels = {"device": device} if device else {}
-    samples = [(name, dict(labels), value) for name, value in linkstats_parse.to_metrics(cap).items()]
+    metrics = linkstats_parse.to_metrics(cap)
+    if guard is not None:
+        metrics = guard.apply(device or "", metrics)
+    samples = [(name, dict(labels), value) for name, value in metrics.items()]
     ok = bool(cap.get("tx") or cap.get("rx"))  # empty output (no access) -> not ok
     return samples, ok
+
+
+class _CounterGuard:
+    """Keeps the all-links link-statistics counters from going backwards.
+
+    The adapter's CSMA-ALL figures are the sum over its current links, so when a
+    remote adapter leaves the network its link's counts drop out and every total
+    falls; when the adapter itself restarts they fall to near zero. Prometheus takes
+    any fall as a counter reset and counts the whole new value as fresh traffic,
+    which shows as a huge false spike in every rate() panel. So when a total falls,
+    the fall is added to an offset for that counter and the exported value carries
+    on from where it was: the traffic in that one poll interval is lost, nothing
+    else. Exported values therefore differ from what plcstat prints.
+
+    The offsets and last raw values are kept in COUNTERS_FILE so a collector restart
+    doesn't undo them: written when an offset changes, every SAVE_EVERY seconds
+    otherwise, and on shutdown (SIGTERM). A fall that happens while the collector
+    is down is caught at startup if the total is then below the last saved value."""
+    SAVE_EVERY = 300
+
+    def __init__(self, path: str):
+        self.path = path
+        self.lock = threading.Lock()
+        self.state: dict = {}           # "device|name" -> {"raw": n, "offset": n}
+        self.drops: dict = {}           # device -> count (since start)
+        self.saved = 0.0
+        self.dirty = False
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            for k, v in (data.get("counters") or {}).items():
+                if isinstance(k, str) and isinstance(v, dict):
+                    raw, off = v.get("raw"), v.get("offset")
+                    if all(isinstance(x, (int, float)) and x >= 0 for x in (raw, off)):
+                        self.state[k] = {"raw": raw, "offset": off}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, AttributeError) as e:
+            log(f"counter offsets in {path} unreadable ({e.__class__.__name__}); starting afresh")
+
+    def apply(self, device: str, metrics: dict) -> dict:
+        out = dict(metrics)
+        changed = False
+        with self.lock:
+            for name, raw in metrics.items():
+                if not name.endswith("_total") or not isinstance(raw, (int, float)):
+                    continue
+                st = self.state.setdefault(f"{device}|{name}", {"raw": raw, "offset": 0})
+                if raw < st["raw"]:
+                    st["offset"] += st["raw"] - raw
+                    changed = True
+                st["raw"] = raw
+                out[name] = raw + st["offset"]
+            if changed:
+                self.drops[device] = self.drops.get(device, 0) + 1
+            self.dirty = True
+            out["plc_linkstats_counter_drops_total"] = self.drops.get(device, 0)
+        if changed or time.time() - self.saved >= self.SAVE_EVERY:
+            self.save()
+        return out
+
+    def save(self) -> None:
+        with self.lock:
+            if not self.dirty:
+                return
+            data = {"version": 1, "counters": {k: dict(v) for k, v in self.state.items()}}
+            self.dirty = False
+            self.saved = time.time()
+        try:
+            write_json_atomic(self.path, data)
+        except OSError as e:
+            _condition("counter-offsets", True, f"can't save counter offsets to {self.path}: {e}")
+        else:
+            _condition("counter-offsets", False, cleared="counter offsets saved again")
+
+
+_COUNTERS: "_CounterGuard | None" = None
 
 
 def _in_notch(fq: float) -> bool:
@@ -1669,7 +1752,7 @@ def poll_fast() -> None:
     try:
         tx = run_cmd([PLCSTAT, "-i", IFACE, "-d", "tx", "-s", "CSMA-ALL"])
         rx = run_cmd([PLCSTAT, "-i", IFACE, "-d", "rx", "-s", "CSMA-ALL"])
-        samples, ok = build_linkstats(tx + "\n" + rx, local)
+        samples, ok = build_linkstats(tx + "\n" + rx, local, _COUNTERS)
         _set("linkstats", samples)
         why = "no TX/RX statistics in plcstat's reply"
     except Exception as e:
@@ -1890,6 +1973,14 @@ def serve() -> None:
                          "`ip link` lists them.\n")
         sys.exit(2)
     apply_file_privacy()
+    global _COUNTERS
+    _COUNTERS = _CounterGuard(COUNTERS_FILE)
+
+    def _stop(signum, frame):         # docker stop: keep the counter offsets, then exit
+        if _COUNTERS is not None:
+            _COUNTERS.save()
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, _stop)
     _startup_banner()                 # echo effective config first (visible in docker logs)
     poll_fast()                       # prime discovery + fast metrics before serving
     if _discovered["local"] is None:

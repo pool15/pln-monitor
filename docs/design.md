@@ -192,6 +192,20 @@ channel-gap count), the decoder check, poll health and collector health
 (uptime, CPU, memory, file descriptors). Served by a small standard-library
 exporter with `# HELP`/`# TYPE` and proper label escaping.
 
+- **The link counters never fall.** They come from `plcstat -d … -s CSMA-ALL`,
+  the local adapter's totals over its links, and the adapter computes those
+  over its *current* links: when another adapter leaves the network, its
+  link's counts drop out and every total falls (when the local adapter
+  restarts, they fall to near zero). Prometheus reads any fall as a counter
+  reset and counts the whole new value as new traffic, a false spike as large
+  as the counter. So the collector adds each fall to a per-counter offset and
+  exports the raw value plus the offset; the traffic in that one poll interval
+  is lost. The offsets and last raw values are kept in
+  `counter-offsets.json` in the data directory (saved when an offset changes,
+  every five minutes, and on SIGTERM), so restarts don't undo them, and a fall
+  while the collector was down is caught at startup. Exported values
+  therefore differ from what `plcstat` prints; `plc_linkstats_counter_drops_total`
+  counts the falls. The file is local state, not part of export bundles.
 - **Tone-map metrics are forward-only** (local → peer), even when reverse
   captures are on, so a series keeps one meaning.
 - **The gap metric excludes the active profile's notches** and carries a
