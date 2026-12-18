@@ -26,6 +26,13 @@ from statistics import mean
 CARRIER_FREQ_OFFSET = 74
 CARRIERS_PER_MHZ = 40.96
 
+# One carrier line from the patched plctone (plctone-patch/): a 4-digit carrier
+# index and the bits per carrier in each of the 6 tone-map slots, then the
+# optional map value. The layout is set by our pinned plctone build, not by
+# adapter firmware; 6 slots is the AV2 tone-map structure (the s0..s5 columns
+# of the capture CSVs and bundle.CSV_HEADER assume it too). A line that doesn't
+# match is skipped, and a reply with no matching lines fails the capture with
+# "no carriers in plctone's reply".
 _CARRIER_RE = re.compile(
     r"^(?P<index>\d{4})"
     r"(?P<slots>(?:,\d{2}){6})"
@@ -130,7 +137,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--timestamp", help="ISO timestamp (default: now, UTC)")
     args = ap.parse_args(argv)
 
-    text = sys.stdin.read() if args.input == "-" else open(args.input, encoding="utf-8", errors="replace").read()
+    if args.input == "-":
+        text = sys.stdin.read()
+    else:
+        with open(args.input, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
     cap = parse(text)
 
     meta = cap["meta"]

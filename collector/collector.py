@@ -57,6 +57,7 @@ import contextlib
 import csv
 import datetime as _dt
 import glob
+import ipaddress
 import json
 import os
 import re
@@ -533,6 +534,11 @@ _last_auto_capture: float | None = None   # unix time of the last successful sch
 _xcheck: dict = {"result": None, "next": 0, "next_at": 0.0}   # last result; rotation index; next run (unix)
 
 
+def _read_text(path: str) -> str:
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
 def _commit() -> str:
     """The short git commit the collector runs from: PLN_COMMIT if set (the container
     image records it at build time), else the checkout's HEAD, else ""."""
@@ -540,10 +546,10 @@ def _commit() -> str:
     if env:
         return env
     try:
-        head = open(os.path.join(_ROOT, ".git", "HEAD"), encoding="utf-8").read().strip()
+        head = _read_text(os.path.join(_ROOT, ".git", "HEAD")).strip()
         if head.startswith("ref:"):
             ref = head.split(" ", 1)[1]
-            sha = open(os.path.join(_ROOT, ".git", ref), encoding="utf-8").read().strip()[:7]
+            sha = _read_text(os.path.join(_ROOT, ".git", ref)).strip()[:7]
         else:
             sha = head[:7]
         return sha
@@ -595,7 +601,11 @@ def render(samples: list[tuple[str, dict, float]]) -> str:
 
 # ----- metric builders (pure; take command output text) -------------------
 def build_topology(text: str):
-    cap = topology_parse.parse(text)
+    return _topology_from(topology_parse.parse(text))
+
+
+def _topology_from(cap: dict):
+    """(metrics, local MAC or None, station MACs) from a parsed plcstat -t reply."""
     local = cap["local"]["mac"] if cap["local"] else None
     stations = [m["mac"] for m in cap["stations"]]
     return list(topology_parse.to_metrics(cap)), local, stations
@@ -664,6 +674,16 @@ def _link(anchor: str, peer: str) -> str:
 
 _conditions: dict = {}           # key -> {"count": n} while a recurring problem lasts
 _conditions_lock = threading.Lock()
+
+
+def _loopback_only(bind: str) -> bool:
+    """True if the servers listen only on this host (so nothing else can reach them)."""
+    if bind.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(bind.strip("[]")).is_loopback
+    except ValueError:              # "" (all interfaces) or a host name
+        return False
 
 
 def _condition(key: str, bad: bool, started: str = "", cleared: str = "") -> None:
@@ -1125,7 +1145,8 @@ def capture_tonemap(anchor: str, peer: str, origin: str = "manual") -> dict:
 
 def _capture_summary(path: str) -> dict:
     try:
-        rows = list(csv.DictReader(open(path, encoding="utf-8")))
+        with open(path, encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
         active = [float(r["bits_mean"]) for r in rows if float(r["bits_mean"]) > 0]
         freqs = [float(r["freq_mhz"]) for r in rows if float(r["bits_mean"]) > 0]
         return {"active": len(active),
@@ -1617,10 +1638,11 @@ def poll_fast() -> None:
     t0 = time.time()
     try:
         text = run_cmd([PLCSTAT, "-i", IFACE, "-t"])
-        topo, local, stations = build_topology(text)
+        cap = topology_parse.parse(text)
+        topo, local, stations = _topology_from(cap)
         _set("topology", topo)
         now = time.time()
-        for m in topology_parse.parse(text)["members"]:
+        for m in cap["members"]:
             _adapter_info[m["mac"]] = {"role": m["role"], "location": m["location"],
                                        "chipset": m["chipset"], "firmware": m["firmware"],
                                        "last_seen": now,
@@ -1649,9 +1671,12 @@ def poll_fast() -> None:
         rx = run_cmd([PLCSTAT, "-i", IFACE, "-d", "rx", "-s", "CSMA-ALL"])
         samples, ok = build_linkstats(tx + "\n" + rx, local)
         _set("linkstats", samples)
-        health += _health("linkstats", ok, time.time() - t1)
-    except Exception:
-        health += _health("linkstats", False, time.time() - t1)
+        why = "no TX/RX statistics in plcstat's reply"
+    except Exception as e:
+        ok, why = False, f"{e.__class__.__name__}: {e}"
+    health += _health("linkstats", ok, time.time() - t1)
+    _condition("linkstats", not ok, f"link statistics poll failing: {why}",
+               "link statistics poll working again")
     with _lock:
         existing = [s for s in _buckets["health"] if s[1].get("source") not in ("topology", "linkstats")]
         _buckets["health"] = existing + health
@@ -1733,7 +1758,8 @@ def _refresh_tonemap_metrics() -> None:
         if not caps:
             continue
         try:
-            rows = list(csv.DictReader(open(caps[-1], encoding="utf-8")))
+            with open(caps[-1], encoding="utf-8", newline="") as fh:
+                rows = list(csv.DictReader(fh))
             cap = {"carriers": [{"freq_mhz": float(r["freq_mhz"]), "bits_mean": float(r["bits_mean"])}
                                 for r in rows]}
             samples += _tonemap_samples(peer, tonemap_summary(cap))
@@ -1743,11 +1769,16 @@ def _refresh_tonemap_metrics() -> None:
 
 
 def _loop(fn, interval: int) -> None:
+    """Run fn every interval seconds. fn handles and logs its own expected failures;
+    anything that still escapes is logged here, once when it starts and once when it
+    clears, so the loop never dies or fails unseen."""
+    name = fn.__name__
     while True:
         try:
             fn()
-        except Exception:
-            pass
+            _condition(f"loop:{name}", False, cleared=name + " running normally again (after {n} failed round(s))")
+        except Exception as e:
+            _condition(f"loop:{name}", True, f"{name} failed unexpectedly: {e.__class__.__name__}: {e}")
         time.sleep(interval)
 
 
@@ -1838,6 +1869,10 @@ def _startup_banner() -> None:
         w.write(f"  {spec[0]:<21} = {val if val != '' else '(off)'}{tag}\n")
     for msg in dict.fromkeys(_settings_warnings):
         w.write(f"  WARNING: {msg}\n")
+    if not UI_TOKEN and not _loopback_only(BIND):
+        w.write("  WARNING: PLC_UI_TOKEN is not set and the web UI is reachable from the network: "
+                "anything that can reach its port can change settings and delete captures and "
+                "analyses. Set a token, or restrict the port (README, Security).\n")
     spectral = "on-demand" if SLOW == 0 else f"every {SLOW}s"
     auto_keep = f"{CAPTURE_MAX_AGE_H:g}h" if CAPTURE_MAX_AGE_H > 0 else "forever"
     w.write(f"  metrics  -> :{METRICS_PORT}/metrics\n")
@@ -1890,16 +1925,16 @@ def render_samples(dirpath: str) -> str:
     local = None
     topo_file = os.path.join(dirpath, "topology.txt")
     if os.path.exists(topo_file):
-        topo, local, _ = build_topology(open(topo_file, encoding="utf-8").read())
+        topo, local, _ = build_topology(_read_text(topo_file))
         samples += topo
     ls_file = os.path.join(dirpath, "linkstats.txt")
     if os.path.exists(ls_file):
-        s, _ = build_linkstats(open(ls_file, encoding="utf-8").read(), local)
+        s, _ = build_linkstats(_read_text(ls_file), local)
         samples += s
     for tm in sorted(glob.glob(os.path.join(dirpath, "tonemap-*.txt"))):
         m = re.search(r"-[0-9A-Fa-f]{4}-([0-9A-Fa-f]{4})", os.path.basename(tm))
         peer = m.group(1).upper() if m else "UNKNOWN"
-        s, _ = build_tonemap(open(tm, encoding="utf-8").read(), peer)
+        s, _ = build_tonemap(_read_text(tm), peer)
         samples += s
     samples += self_metrics()
     return render(samples)

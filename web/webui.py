@@ -391,7 +391,8 @@ class WebHandler(BaseHTTPRequestHandler):
                               {"Content-Disposition": f'attachment; filename="pln-analysis-{date}.zip"'})
         if path == "/api/analysis/chart":
             daily = sys.modules.get("daily")
-            p = daily.chart_path(q.get("date", [""])[0], q.get("name", [""])[0]) if daily else None
+            p = (daily.chart_path(q.get("date", [""])[0], q.get("name", [""])[0])
+                 if daily and daily._backend else None)
             if not p:
                 return self._send(404, "no chart", "text/plain")
             with open(p, "rb") as fh:

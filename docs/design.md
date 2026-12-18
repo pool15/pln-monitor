@@ -363,7 +363,9 @@ privilege as possible.
   header (a cross-site page can't send it without a CORS preflight, which is
   never granted) and, if the browser sends an Origin, one matching the Host.
   With `PLC_UI_TOKEN` set, every POST also needs the token (constant-time
-  comparison). Reading stays open: the page has no login, by design, for a
+  comparison). Without it, the origin check only constrains browsers: any
+  other client on the network can make changes, and the startup log warns
+  about that unless `PLC_BIND` is a loopback address. Reading stays open: the page has no login, by design, for a
   tool on a home network; the README says to restrict the ports or add a
   proxy where that isn't enough.
 - **Limits.** JSON bodies are capped at 64 KB; plot renders and zip builds are

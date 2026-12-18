@@ -96,7 +96,11 @@ def main(argv=None) -> int:
     ap.add_argument("--metrics", action="store_true", help="print flattened Prometheus-style metrics")
     args = ap.parse_args(argv)
 
-    text = sys.stdin.read() if args.input == "-" else open(args.input, encoding="utf-8", errors="replace").read()
+    if args.input == "-":
+        text = sys.stdin.read()
+    else:
+        with open(args.input, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
     cap = parse(text)
     cap["meta"] = {"mode": "linkstats",
                    "captured_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),

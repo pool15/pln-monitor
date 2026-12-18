@@ -842,7 +842,7 @@
     {
       "type": "row",
       "id": 11,
-      "title": "Errors (local adapter, all links)",
+      "title": "Traffic and errors (local adapter, all links)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -990,9 +990,77 @@
     },
     {
       "type": "timeseries",
+      "id": 33,
+      "title": "Powerline throughput",
+      "description": "Data carried over the powerline by the local adapter, all links together: physical blocks sent and received successfully, at 512 bytes each. Approximate: it counts every block as full, includes the adapters' own management traffic, and counts each block once however many attempts it took.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rate(plc_tx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) * 512 * 8",
+          "legendFormat": "{{instance}} TX",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rate(plc_rx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) * 512 * 8",
+          "legendFormat": "{{instance}} RX",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      }
+    },
+    {
+      "type": "timeseries",
       "id": 14,
       "title": "MPDU rate",
-      "description": "MAC frames (MPDUs) per second through the local adapter: a rough traffic level, and how often its transmissions collided with another adapter's.",
+      "description": "MAC frames (MPDUs) per second through the local adapter, and how often its transmissions collided with another adapter's. Each MPDU can carry many physical blocks, so a stream of large frames makes few MPDUs: use Powerline throughput for how much data is moving.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1064,7 +1132,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 35
+        "y": 42
       }
     },
     {
@@ -1132,7 +1200,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 35
+        "y": 42
       }
     },
     {
@@ -1144,7 +1212,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 42
+        "y": 49
       },
       "panels": []
     },
@@ -1203,7 +1271,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 43
+        "y": 50
       }
     },
     {
@@ -1261,7 +1329,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 43
+        "y": 50
       }
     },
     {
@@ -1318,7 +1386,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 51
+        "y": 58
       }
     },
     {
@@ -1376,7 +1444,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 51
+        "y": 58
       }
     },
     {
@@ -1388,7 +1456,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 58
+        "y": 65
       },
       "panels": [
         {
@@ -1601,7 +1669,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 60
+        "y": 67
       },
       "panels": [
         {

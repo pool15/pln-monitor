@@ -663,9 +663,12 @@ def history(out_dir: str, tz=UTC) -> list[dict]:
     out = []
     for date in _dates(out_dir):
         p = os.path.join(out_dir, date + ".json")
-        size = os.path.getsize(p)
-        for f in glob.glob(os.path.join(out_dir, date, "*")):
-            size += os.path.getsize(f)
+        try:
+            size = os.path.getsize(p)
+            for f in glob.glob(os.path.join(out_dir, date, "*")):
+                size += os.path.getsize(f)
+        except OSError:              # removed meanwhile (retention or a delete)
+            continue
         try:
             with open(p, encoding="utf-8") as fh:
                 r = json.load(fh)

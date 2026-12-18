@@ -235,10 +235,14 @@ only available when `PLC_UI_TOKEN` is set.
   capability; it deliberately doesn't use `no-new-privileges`, which would
   stop that working (see `docs/design.md`, section 17).
 - **The web UI has no login.** Anyone who can reach the port can view
-  everything; changes need a same-origin request, and, if `PLC_UI_TOKEN` is
-  set, the token. Keep the ports on a trusted network, restrict them with
-  `PLC_BIND` or a firewall, or put a reverse proxy with authentication in
-  front.
+  everything. The same-origin check only stops other web pages from making
+  changes through your browser; without `PLC_UI_TOKEN`, anything else on the
+  network can make changes (delete captures and analyses, rename adapters,
+  change settings). Set `PLC_UI_TOKEN` if the port is reachable by machines or
+  people you don't trust, and keep the ports on a trusted network, restricted
+  with `PLC_BIND` or a firewall, or behind a reverse proxy with
+  authentication. The collector's startup log warns when no token is set and
+  the port isn't limited to this host.
 - Inputs are validated before they reach a file path or a command line,
   imports are checked file by file, and the page runs under a strict Content
   Security Policy. Details in [docs/design.md](docs/design.md).
