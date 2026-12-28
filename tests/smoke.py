@@ -47,6 +47,13 @@ st = json.loads(d) if s == 200 else {}
 check("state finds the local adapter", st.get("anchor") == LOCAL, d[:200])
 s, _, d = get(WEB, "/api/status")
 check("status page data", s == 200 and isinstance(json.loads(d), dict), s)
+for _ in range(20):                      # read once discovery has run
+    ln = json.loads(get(WEB, "/api/status")[2]).get("links", [])
+    if ln:
+        break
+    time.sleep(1)
+check("per-link statistics", [x["mac"] for x in ln] == [PEER] and ln[0]["total"]["tx"]["pbs"] > 0
+      and len(ln[0]["total"]["slots"]) == 6, ln)
 s, _, d = get(WEB, "/api/map")
 mp = json.loads(d) if s == 200 else {}
 check("network map has both adapters", s == 200 and {n.get("mac") for n in mp.get("nodes", [])} >= {LOCAL, PEER},

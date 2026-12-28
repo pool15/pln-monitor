@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Parse `plcstat -d {tx,rx} -s CSMA-ALL` link-statistics output into structured data.
+"""Parse plcstat link-statistics output into structured data: `-d {tx,rx} -s CSMA-ALL` (all
+links) and `-d both -s CSMA-PEER -p MAC` (one link).
 
 Field order follows LinkStatistics.c (open-plc-utils):
   TX line : PBs pass, PBs fail, PB err%, MPDU ackd, MPDU fail, MPDU coll, MPDU err%
@@ -78,7 +79,8 @@ def to_metrics(cap: dict) -> dict:
         m["plc_rx_ber_pass_total"] = a["ber_pass"]
         m["plc_rx_ber_fail_total"] = a["ber_fail"]
         m["plc_rx_fec_ber_pct"] = a["fec_ber_pct"]      # gauge
-    # The per-interval RX PHY rates (rx_intervals) are parsed but not exported: the
+    # The per-interval RX PHY rates (rx_intervals) are parsed but not exported (the Status page
+    # shows them on hover): the
     # VS_LNK_STATS reply carries each in one byte, so on AV2 links they saturate at
     # 255 Mbit/s and a max/min spread is misleading (docs/roadmap.md).
     return m

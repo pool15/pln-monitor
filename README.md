@@ -6,8 +6,8 @@ the Netgear PLP1200 and the many other AV2 units built on the same chip.
 Vendor powerline apps show a single "link speed". pln-monitor shows what the
 adapters actually negotiate: per-link PHY rates, error counters, and the
 **tone map**, the number of bits each of the 2,690 carriers (about 1.8 to
-67.5 MHz) is loaded with. It keeps a history of those tone maps, explains the gaps in them, and
-exports scalar metrics to Prometheus.
+67.5 MHz) is loaded with. It keeps a history of those tone maps, explains the
+gaps in them, and exports scalar metrics to Prometheus.
 
 It does not change anything on the adapters, and it can't make them faster:
 throughput is set by the wiring, the noise on it and the modem silicon. What
@@ -20,9 +20,9 @@ All of pln-monitor's code, tests and documentation were written by Claude, an
 AI model from Anthropic, working with the maintainer in an extended
 conversation. The maintainer set the goals, made the design decisions recorded
 in [docs/design.md](docs/design.md), and tested every release on real Netgear
-PLP1200 adapters before publishing it. The automated tests (`tests/`) and the
-decoder cross-check exist partly because AI-written code needs independent
-checking, and both are run on every change.
+PLP1200 adapters before publishing it. The automated tests (`tests/`), run on
+every change, and the decoder cross-check, repeated hourly while the app runs,
+exist partly because AI-written code needs independent checking.
 
 The parts best verified against reality are the tone-map decoding (checked
 bit-for-bit against an independent reader, on two firmware versions) and the
@@ -49,21 +49,28 @@ code meets real hardware.
   whether the expected notches are dark, persistent gaps the regulatory profile
   doesn't explain (with the radio services they overlap), time-limited
   switch-offs in broadcast bands, how much margin the link has, day versus
-  night, and, with both directions captured, path loss versus noise at one end.
+  night, whether one part of the mains cycle is weaker than the rest (typical of
+  chargers, dimmers and power supplies), captures that only repeat the one
+  before, and, with both directions captured, path loss versus noise at one end.
   It also scores which regulatory profile best matches what the adapters do.
+- **Errors by link.** How many data blocks arrive damaged on each link in each
+  direction, which usually shows the end where the noise is. Receive errors are
+  also split over the mains cycle.
+- **Labels with dates.** Call each adapter what you like. When you change a
+  label, earlier data can keep the old one.
 - **Regulatory profiles.** Which bands count as expected notches: `uk-eu`
   (EN 50561-1), `us-ca` (FCC Part 15) and ITU Region 1, 2 and 3 amateur-band
   fallbacks. They are data (`regulatory/profiles.json`), not code.
 - **Prometheus metrics** on a separate port: PHY rates, link state, error
-  counters, tone-map summaries (active carriers, mean bits, band edge, gap
-  count), decoder check, and collector health.
+  counters (for each link and in total), tone-map summaries (active carriers,
+  mean bits, band edge, gap count), decoder check, and collector health.
 - **Status page.** Host, adapters (role, chipset, firmware), Prometheus
   activity, the health of each open-plc-utils command, retention, memory.
 - **Export and import** of settings and data as one zip, from the web UI or the
   command line, for backups and moving hosts.
 - **Decoder self-check.** The tone-map decoder is regularly compared with an
-  independent reader (`int6ktone`), hourly by default, so a mis-decode can't
-  go unnoticed.
+  independent reader (`int6ktone`), hourly by default, so that a mis-decode is
+  noticed.
 
 ## How it works
 
@@ -75,8 +82,9 @@ network access. From there it can see every adapter on the powerline network.
 One Python process does everything:
 
 - a **poller** that runs open-plc-utils (`plcstat`, a patched `plctone`, and
-  `int6ktone`) on two cadences: cheap counters every 15 s and tone maps every
-  5 minutes, by default;
+  `int6ktone`) to a schedule: PHY rates and total counters every 15 s, each
+  link's own counters every minute, and tone maps every 5 minutes (the first and
+  last are configurable);
 - a **web UI** (default port 8080);
 - a **Prometheus endpoint** (default port 9712).
 
@@ -106,7 +114,7 @@ To check before installing, ask your adapters with the `plcstat` in the
 published image (replace `eth0` with the interface your adapter is on):
 
 ```sh
-sudo docker run --rm --network host --entrypoint plcstat ghcr.io/pool15/pln-monitor:0.1 -i eth0 -t
+sudo docker run --rm --network host --entrypoint plcstat ghcr.io/pool15/pln-monitor:0.2 -i eth0 -t
 ```
 
 If it lists your adapters, with their chipsets, pln-monitor can see them; if it
@@ -206,15 +214,17 @@ returns a setting to the environment's value (or the built-in default).
   and the daily summary. Hover over any control for an explanation.
 - **Files:** stored captures and daily analyses: download, retire, delete;
   export and import.
-- **Configure:** adapter names and runtime settings.
+- **Configure:** adapter labels, each with the time it applies from (so
+  earlier data can keep the old one), and runtime settings.
 - **Status:** the server, the adapters and command health.
 - **About** and **Reference:** how to read the graphs, and background on
   powerline, regulatory notching and the terms used.
 
 ## Export and import
 
-A bundle is a zip of the settings, adapter names, captures and daily analyses,
-with a checksummed manifest. Export from the Files tab or:
+A bundle is a zip of the settings, adapter labels, captures and daily analyses,
+with a checksummed manifest. A bundle from 0.2.0 or later can't be imported into
+0.1.x; the other way round works. Export from the Files tab or:
 
 ```sh
 python3 collector/bundle.py export [--scope config|data|all] [-o FILE]
@@ -237,7 +247,7 @@ only available when `PLC_UI_TOKEN` is set.
 - **The web UI has no login.** Anyone who can reach the port can view
   everything. The same-origin check only stops other web pages from making
   changes through your browser; without `PLC_UI_TOKEN`, anything else on the
-  network can make changes (delete captures and analyses, rename adapters,
+  network can make changes (delete captures and analyses, relabel adapters,
   change settings). Set `PLC_UI_TOKEN` if the port is reachable by machines or
   people you don't trust, and keep the ports on a trusted network, restricted
   with `PLC_BIND` or a firewall, or behind a reverse proxy with

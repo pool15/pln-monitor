@@ -10,4 +10,5 @@ for a in "$@"; do
     exit 0
   fi
 done
+case " $* " in *" CSMA-PEER "*) exec cat "$S/linkstats-peer.txt" ;; esac
 exec cat "$S/linkstats.txt"

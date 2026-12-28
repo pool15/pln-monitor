@@ -61,8 +61,9 @@ output above carrier 1154 (~30 MHz) reads beyond its buffer and is not usable.
 
 ## Defect history: read this before reusing older captures
 
-**The first version of this patch only enlarged the buffer.** That silenced upstream's "Too many carriers" refusal without fixing
-the header, so `plctone` printed confidently wrong maps:
+**The first version of this patch only enlarged the buffer.** That silenced
+upstream's "Too many carriers" refusal without fixing the header, so `plctone`
+printed confidently wrong maps:
 
 - **every carrier numbered 44 too high** (~1.07 MHz too high in frequency);
 - the first 44 printed "carriers" were header bytes (a constant pattern near

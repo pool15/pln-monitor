@@ -13,9 +13,9 @@ name: pln-monitor
 
 services:
   pln-monitor:
-    # 0.1 follows the newest 0.1.x release; pin a full version (e.g. 0.1.0) to
+    # 0.2 follows the newest 0.2.x release; pin a full version (e.g. 0.2.0) to
     # update only when you choose.
-    image: ghcr.io/pool15/pln-monitor:0.1
+    image: ghcr.io/pool15/pln-monitor:0.2
     network_mode: host                  # raw L2 needs the host's interfaces
     cap_drop: [ALL]
     cap_add: [NET_RAW]                  # for plcstat/plctone/int6ktone only (file capability)
@@ -24,7 +24,7 @@ services:
       - /tmp                            # plot scratch files and matplotlib's cache
     env_file: .env                      # PLC_IFACE and any other settings
     volumes:
-      - pln_data:/data                  # captures, analyses, settings, names
+      - pln_data:/data                  # captures, analyses, settings, labels
     restart: unless-stopped
     stop_grace_period: 30s
     logging:

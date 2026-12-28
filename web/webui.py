@@ -2,7 +2,7 @@
 """pln-monitor web UI: on-demand spectral views, served in the collector process.
 
 Started by collector.serve() via start(port, backend), where `backend` is the live
-collector module (discovery, device access, aliases and the stored-CSV layout are
+collector module (discovery, device access, labels and the stored-CSV layout are
 shared, not re-imported). Plot rendering uses plot_tonemap (matplotlib).
 
 Every tone map is captured from an *anchor* adapter's perspective toward a *peer*
@@ -25,14 +25,18 @@ Routes:
   GET  /api/analysis/download?date=   one day's analysis as a zip (JSON + charts)
   POST /api/analysis/delete?date=  delete one day's analysis
   POST /api/analysis/retire?keep=N keep the newest N analyses
-  POST /api/aliases                JSON {mac: alias, ...}; empty alias clears
+  POST /api/aliases                JSON {mac: alias, ...}; the adapters' labels; empty
+                                   clears. Applies from now on (a first label: to
+                                   everything recorded)
+  POST /api/labels                 JSON {changes: [{do, mac, ...}], preview}; labels with the
+                                   time they apply from (see collector.change_labels)
   POST /api/analysis/run           start an analysis run now (background)
   GET  /api/analysis/chart?date=&name=   a per-link chart from an analysis run
   GET  /api/example.png            annotated spectrum example (About)
-  GET  /api/captures?anchor=&peer= stored capture filenames for a link
+  GET  /api/captures?anchor=&peer= stored captures for a link: file names and how to list them
   GET  /api/download?anchor=&peer= a link's capture set as a zip of CSVs
   POST /api/capture?anchor=&peer=  fresh (manual) tone-map capture for a link
-  POST /api/alias?mac=&alias=      set/clear a friendly alias for an adapter MAC
+  POST /api/alias?mac=&alias=      the same for one adapter
   POST /api/retire?anchor=&peer=&keep=N|&days=D   prune a link's captures
   POST /api/delete?anchor=&peer=   delete a link's whole capture set
   GET  /plot.png?anchor=&peer=&mode=&span=&plain=&compare=
@@ -87,7 +91,7 @@ JSON_MAX = 64 * 1024                     # largest JSON body accepted
 DISCARD_MAX = 16 * 1024 ** 2             # largest refused body read (and dropped) so the reply gets through
 _example_cache: dict = {}  # profile key -> rendered example spectrum PNG (bytes), b"" if unavailable
 
-_INDEX_FILE = os.path.join(_HERE, "index.html")   # the single-page UI (tabs: view, captures, configure, about)
+_INDEX_FILE = os.path.join(_HERE, "index.html")   # the single-page UI
 
 
 def _index_html() -> tuple[bytes, str]:
@@ -137,9 +141,22 @@ def _waterfall_labels(files: list[str]) -> list[str]:
     return out
 
 
-def _name(mac: str) -> str:
-    alias = _backend.load_aliases().get(mac.upper(), "")
+def _name(mac: str, t=None) -> str:
+    """The adapter as it was labelled at `t` (default: now)."""
+    alias = _backend.labels.label_at(_backend.load_labels(), mac.upper(), t)
     return f"{alias} ({mac})" if alias else mac
+
+
+def _dated_label(path: str) -> str:
+    """_cap_label, with the adapters' labels where they differ from those of the newest capture."""
+    p, t = _backend._parse_capture_name(path), _parse_ts(path)
+    if not (p and t):
+        return _cap_label(path)
+    newest = _parse_ts(_backend.list_captures(p["anchor"], p["peer"])[-1])
+    hist, at = _backend.load_labels(), _backend.labels.label_at
+    then = [at(hist, m, t) or m for m in (p["anchor"], p["peer"])]
+    now = [at(hist, m, newest) or m for m in (p["anchor"], p["peer"])]
+    return _cap_label(path) + (f" · {then[0]} → {then[1]}" if then != now else "")
 
 
 def _window_and_sample(files: list[str], span: int, maxn: int = 30) -> list[str]:
@@ -205,7 +222,8 @@ def render_plot(anchor: str, peer: str, mode: str, span: int, plain: bool = Fals
         if not ok:
             return None
         caps = _backend.list_captures(anchor, peer)
-    title = f"{_name(anchor)} → {_name(peer)} — {mode}"
+    newest = _parse_ts(caps[-1])
+    title = f"{_name(anchor, newest)} → {_name(peer, newest)} — {mode}"
     tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
     tmp.close()
     try:
@@ -220,7 +238,7 @@ def render_plot(anchor: str, peer: str, mode: str, span: int, plain: bool = Fals
                 match = [f for f in caps if os.path.basename(f) == os.path.basename(compare)]
                 if match:
                     cf, cb = pt.load(match[0])
-                    cmp_ = (cf, cb, _cap_label(match[0]))
+                    cmp_ = (cf, cb, _dated_label(match[0]))
             pt.spectrum([pt.load(f) for f in files], tmp.name, title, labels,
                         profile=_backend.REG_PROFILE, annotate=not plain, compare=cmp_)
         else:
@@ -480,7 +498,7 @@ class WebHandler(BaseHTTPRequestHandler):
             caps = _backend.list_captures(anchor, peer)
             return self._send(200, json.dumps({"anchor": anchor, "peer": peer,
                                                "captures": [os.path.basename(f) for f in caps],
-                                               "labels": [_cap_label(f) for f in caps]}),
+                                               "labels": [_dated_label(f) for f in caps]}),
                               "application/json")
         if path == "/plot.png":
             pair = self._pair(q)
@@ -553,8 +571,24 @@ class WebHandler(BaseHTTPRequestHandler):
             diff = [f"{m} = {aliases[m]!r}" if m in aliases else f"{m} cleared"
                     for m in sorted(set(before) | set(aliases)) if before.get(m) != aliases.get(m)]
             if diff:
-                _backend.log(f"{self.via}: adapter names: {'; '.join(diff)}")
+                _backend.log(f"{self.via}: adapter labels: {'; '.join(diff)}")
             return self._send(200, json.dumps({"ok": True, "aliases": aliases}), "application/json")
+        if path == "/api/labels":               # labels with their times, and corrections
+            body = self._read_json()
+            if body is None:
+                return
+            preview = body.get("preview") is True
+            try:
+                effect = _backend.change_labels(body.get("changes"), preview)
+            except ValueError as e:
+                return self._json_err(400, str(e))
+            if not preview:
+                _backend.log(f"{self.via}: adapter labels: "
+                             + "; ".join(f"{c.get('do')} {_backend.valid_mac(c.get('mac'))}"
+                                         + (f" {_backend.clean_alias(c['label'])!r}" if "label" in c else "")
+                                         + (f" at {str(c['at'])[:16]}" if c.get("at") else "")
+                                         for c in body["changes"]))
+            return self._send(200, json.dumps({"ok": True, "effect": effect}), "application/json")
         if path == "/api/analysis/run":
             daily = sys.modules.get("daily")
             if daily is None or daily._backend is None:
@@ -588,8 +622,11 @@ class WebHandler(BaseHTTPRequestHandler):
             if not mac:
                 return self._json_err(400, "mac must be a MAC address")
             alias = _backend.clean_alias(q.get("alias", [""])[0])
-            _backend.save_aliases({mac: alias})
-            _backend.log(f"{self.via}: adapter names: {mac} = {alias!r}" if alias else f"{self.via}: adapter names: {mac} cleared")
+            try:
+                _backend.save_aliases({mac: alias})
+            except ValueError as e:
+                return self._json_err(400, str(e))
+            _backend.log(f"{self.via}: adapter labels: {mac} = {alias!r}" if alias else f"{self.via}: adapter labels: {mac} cleared")
             return self._send(200, json.dumps({"ok": True, "mac": mac, "alias": alias}),
                               "application/json")
         if path == "/api/retire":

@@ -8,10 +8,11 @@
 #   --opu DIR   also run the plctone patch's replay test against the
 #               open-plc-utils checkout in DIR (patch applied).
 #
-# Starts two collectors on loopback ports (A with PLC_UI_TOKEN set and the
-# regulatory profile locked by the environment, B with neither),
-# runs smoke.py, hostile.py and roundtrip.py against them in that order, then
-# stops them; counters.py runs its own collector. Needs python3 (3.11+) with numpy and matplotlib, and bash.
+# Starts two collectors on loopback ports (A with PLC_UI_TOKEN set and a
+# regulatory profile given in the environment, B with neither), runs smoke.py,
+# hostile.py and roundtrip.py against them in that order, then counters.py (which
+# runs its own collector) and slots.py, links.py and labels.py (which need none).
+# Needs python3 (3.11+) with numpy and matplotlib, and bash.
 # Exits non-zero if anything failed; the collectors' logs are printed then.
 #
 set -uo pipefail
@@ -20,7 +21,7 @@ OPU=
 while [ $# -gt 0 ]; do
   case "$1" in
     --opu) OPU="${2:?--opu needs a directory}"; shift 2 ;;
-    -h|--help) sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -87,6 +88,9 @@ if [[ " ${failed[*]} " != *" start "* ]]; then
   step roundtrip python3 "$ROOT/tests/roundtrip.py"
 fi
 step counters python3 "$ROOT/tests/counters.py"
+step slots python3 "$ROOT/tests/slots.py"
+step links python3 "$ROOT/tests/links.py"
+step labels python3 "$ROOT/tests/labels.py"
 
 # --- the plctone patch ------------------------------------------------------------
 if [ -n "$OPU" ]; then

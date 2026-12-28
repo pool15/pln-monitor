@@ -125,14 +125,14 @@
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "query": "label_values(plc_station_info{job=~\"$job\", instance=~\"$instance\", location=\"REM\"}, mac)",
-        "definition": "label_values(plc_station_info{job=~\"$job\", instance=~\"$instance\", location=\"REM\"}, mac)",
+        "query": "query_result(max by (alias, mac) (last_over_time(plc_station_info{job=~\"$job\", instance=~\"$instance\", location=\"REM\"}[$__range])))",
+        "definition": "query_result(max by (alias, mac) (last_over_time(plc_station_info{job=~\"$job\", instance=~\"$instance\", location=\"REM\"}[$__range])))",
         "refresh": 2,
         "sort": 1,
         "multi": true,
         "includeAll": true,
         "allValue": ".*",
-        "regex": "",
+        "regex": "/(?:alias=\"(?<text>[^\"]+)\".*)?mac=\"(?<value>[^\"]+)\"/",
         "current": {
           "selected": true,
           "text": [
@@ -439,7 +439,7 @@
       "type": "table",
       "id": 6,
       "title": "Adapters",
-      "description": "Identity of each adapter as reported by the topology poll (plc_station_info), with the current PHY rates to the instance's local adapter. LOC is the instance's own (cabled) adapter; CCO is the network's central coordinator.",
+      "description": "Identity of each adapter as reported by the topology poll (plc_station_info), with its label in pln-monitor and the current PHY rates to the instance's local adapter. LOC is the instance's own (cabled) adapter; CCO is the network's central coordinator.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -450,7 +450,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max by (instance, mac, role, location, chipset, firmware) (plc_station_info{job=~\"$job\", instance=~\"$instance\"})",
+          "expr": "max by (instance, alias, mac, role, location, chipset, firmware) (plc_station_info{job=~\"$job\", instance=~\"$instance\"})",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -496,23 +496,25 @@
             },
             "indexByName": {
               "instance": 0,
-              "mac": 1,
-              "location": 2,
-              "role": 3,
-              "Value #B": 4,
-              "Value #C": 5,
-              "chipset": 6,
-              "firmware": 7
+              "mac": 2,
+              "location": 3,
+              "role": 4,
+              "Value #B": 5,
+              "Value #C": 6,
+              "chipset": 7,
+              "firmware": 8,
+              "alias": 1
             },
             "renameByName": {
               "instance": "Instance",
-              "mac": "Adapter",
-              "location": "Where",
+              "mac": "MAC address",
+              "location": "Local / remote",
               "role": "Role",
               "Value #B": "TX Mbit/s",
               "Value #C": "RX Mbit/s",
               "chipset": "Chipset",
-              "firmware": "Firmware"
+              "firmware": "Firmware",
+              "alias": "Label"
             }
           }
         },
@@ -524,7 +526,7 @@
                 "field": "Instance"
               },
               {
-                "field": "Adapter"
+                "field": "Label"
               }
             ]
           }
@@ -682,7 +684,7 @@
       "type": "timeseries",
       "id": 9,
       "title": "TX PHY rate (local → peer)",
-      "description": "Negotiated transmit PHY rate from each instance's local adapter to each remote adapter (topology poll). A PHY rate is the coded line rate, not usable throughput.",
+      "description": "Negotiated transmit PHY rate from each instance's local adapter to each remote adapter (topology poll). A PHY rate is the coded line rate, not usable throughput. Adapters appear by label (their MAC address if they have none or if the collector is older than 0.2.0), as labelled at the time.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -693,8 +695,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "plc_tx_phy_rate_mbps{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}",
-          "legendFormat": "{{instance}} → {{mac}}",
+          "expr": "label_replace(label_join((plc_tx_phy_rate_mbps{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}) * on (job, instance, mac) group_left (alias) plc_station_info{job=~\"$job\", instance=~\"$instance\"}, \"name\", \"|\", \"alias\", \"mac\"), \"alias\", \"$1\", \"name\", \"^[|](.*)$\")",
+          "legendFormat": "{{instance}} → {{alias}}",
           "refId": "A",
           "range": true,
           "instant": false
@@ -750,8 +752,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "plc_rx_phy_rate_mbps{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}",
-          "legendFormat": "{{instance}} ← {{mac}}",
+          "expr": "label_replace(label_join((plc_rx_phy_rate_mbps{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}) * on (job, instance, mac) group_left (alias) plc_station_info{job=~\"$job\", instance=~\"$instance\"}, \"name\", \"|\", \"alias\", \"mac\"), \"alias\", \"$1\", \"name\", \"^[|](.*)$\")",
+          "legendFormat": "{{instance}} ← {{alias}}",
           "refId": "A",
           "range": true,
           "instant": false
@@ -794,8 +796,8 @@
     },
     {
       "type": "row",
-      "id": 11,
-      "title": "Traffic and errors (local adapter, all links)",
+      "id": 34,
+      "title": "Errors and throughput by link",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -807,9 +809,9 @@
     },
     {
       "type": "timeseries",
-      "id": 12,
-      "title": "Physical-block error ratio",
-      "description": "Share of physical blocks (PBs) that failed and had to be resent, over all the local adapter's CSMA links. Some PB loss is normal on powerline; a sustained rise means noise or a worse channel. Empty while there is no traffic.",
+      "id": 35,
+      "title": "Send errors by link (local → peer)",
+      "description": "Share of the physical blocks sent to each remote adapter that arrived damaged and had to be sent again. Some errors are normal, and the adapters repair them; look for changes, and for differences between links. Gaps: under 1,000 blocks in the interval, too few to judge.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -820,20 +822,9 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "rate(plc_tx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) / (rate(plc_tx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) + rate(plc_tx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))",
-          "legendFormat": "{{instance}} TX",
+          "expr": "label_replace(label_join((increase(plc_link_tx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}[$__rate_interval]) / ((increase(plc_link_tx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}[$__rate_interval]) + increase(plc_link_tx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}[$__rate_interval])) > 1000)) * on (job, instance, mac) group_left (alias) plc_station_info{job=~\"$job\", instance=~\"$instance\"}, \"name\", \"|\", \"alias\", \"mac\"), \"alias\", \"$1\", \"name\", \"^[|](.*)$\")",
+          "legendFormat": "{{instance}} → {{alias}}",
           "refId": "A",
-          "range": true,
-          "instant": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "rate(plc_rx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) / (rate(plc_rx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) + rate(plc_rx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))",
-          "legendFormat": "{{instance}} RX",
-          "refId": "B",
           "range": true,
           "instant": false
         }
@@ -845,7 +836,7 @@
             "drawStyle": "line",
             "lineWidth": 1,
             "fillOpacity": 10,
-            "showPoints": "never",
+            "showPoints": "auto",
             "spanNulls": false,
             "stacking": {
               "mode": "none"
@@ -871,13 +862,14 @@
         "w": 12,
         "x": 0,
         "y": 27
-      }
+      },
+      "interval": "5m"
     },
     {
       "type": "timeseries",
-      "id": 13,
-      "title": "RX FEC bit-error rate",
-      "description": "Bit errors corrected by forward error correction at the local adapter. The reported figure is the adapter's own point-in-time value; the other is computed from the counters over the graph interval.",
+      "id": 36,
+      "title": "Receive errors by link (peer → local)",
+      "description": "Share of the physical blocks from each remote adapter that arrived damaged and had to be sent again. Some errors are normal, and the adapters repair them; look for changes, and for differences between links. Gaps: under 1,000 blocks in the interval, too few to judge.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -888,32 +880,21 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "plc_rx_fec_ber_pct{job=~\"$job\", instance=~\"$instance\"}",
-          "legendFormat": "{{instance}} (reported)",
+          "expr": "label_replace(label_join((increase(plc_link_rx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}[$__rate_interval]) / ((increase(plc_link_rx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}[$__rate_interval]) + increase(plc_link_rx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}[$__rate_interval])) > 1000)) * on (job, instance, mac) group_left (alias) plc_station_info{job=~\"$job\", instance=~\"$instance\"}, \"name\", \"|\", \"alias\", \"mac\"), \"alias\", \"$1\", \"name\", \"^[|](.*)$\")",
+          "legendFormat": "{{instance}} ← {{alias}}",
           "refId": "A",
-          "range": true,
-          "instant": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "100 * rate(plc_rx_ber_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) / (rate(plc_rx_ber_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) + rate(plc_rx_ber_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))",
-          "legendFormat": "{{instance}} (from counters)",
-          "refId": "B",
           "range": true,
           "instant": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
+          "unit": "percentunit",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 1,
             "fillOpacity": 10,
-            "showPoints": "never",
+            "showPoints": "auto",
             "spanNulls": false,
             "stacking": {
               "mode": "none"
@@ -939,13 +920,14 @@
         "w": 12,
         "x": 12,
         "y": 27
-      }
+      },
+      "interval": "5m"
     },
     {
       "type": "timeseries",
-      "id": 33,
-      "title": "Powerline throughput",
-      "description": "Data carried over the powerline by the local adapter, all links together: physical blocks sent and received successfully, at 512 bytes each. Approximate: it counts every block as full, includes the adapters' own management traffic, and counts each block once however many attempts it took.",
+      "id": 37,
+      "title": "Sent by link (local → peer)",
+      "description": "Data sent to each remote adapter. Physical blocks delivered, at 512 bytes each. Approximate: every block counts as full, and the adapters' own management traffic is included.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -956,20 +938,9 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "rate(plc_tx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) * 512 * 8",
-          "legendFormat": "{{instance}} TX",
+          "expr": "label_replace(label_join((rate(plc_link_tx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}[$__rate_interval]) * 512 * 8) * on (job, instance, mac) group_left (alias) plc_station_info{job=~\"$job\", instance=~\"$instance\"}, \"name\", \"|\", \"alias\", \"mac\"), \"alias\", \"$1\", \"name\", \"^[|](.*)$\")",
+          "legendFormat": "{{instance}} → {{alias}}",
           "refId": "A",
-          "range": true,
-          "instant": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "rate(plc_rx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) * 512 * 8",
-          "legendFormat": "{{instance}} RX",
-          "refId": "B",
           "range": true,
           "instant": false
         }
@@ -981,7 +952,7 @@
             "drawStyle": "line",
             "lineWidth": 1,
             "fillOpacity": 10,
-            "showPoints": "never",
+            "showPoints": "auto",
             "spanNulls": false,
             "stacking": {
               "mode": "none"
@@ -1003,17 +974,18 @@
         }
       },
       "gridPos": {
-        "h": 7,
-        "w": 24,
+        "h": 8,
+        "w": 12,
         "x": 0,
         "y": 35
-      }
+      },
+      "interval": "5m"
     },
     {
       "type": "timeseries",
-      "id": 14,
-      "title": "MPDU rate",
-      "description": "MAC frames (MPDUs) per second through the local adapter, and how often its transmissions collided with another adapter's. Each MPDU can carry many physical blocks, so a stream of large frames makes few MPDUs: use Powerline throughput for how much data is moving.",
+      "id": 38,
+      "title": "Received by link (peer → local)",
+      "description": "Data received from each remote adapter. Physical blocks delivered, at 512 bytes each. Approximate: every block counts as full, and the adapters' own management traffic is included.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1024,43 +996,21 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "rate(plc_tx_mpdu_ackd_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])",
-          "legendFormat": "{{instance}} TX acked",
+          "expr": "label_replace(label_join((rate(plc_link_rx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\", mac=~\"$peer\"}[$__rate_interval]) * 512 * 8) * on (job, instance, mac) group_left (alias) plc_station_info{job=~\"$job\", instance=~\"$instance\"}, \"name\", \"|\", \"alias\", \"mac\"), \"alias\", \"$1\", \"name\", \"^[|](.*)$\")",
+          "legendFormat": "{{instance}} ← {{alias}}",
           "refId": "A",
-          "range": true,
-          "instant": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "rate(plc_rx_mpdu_ackd_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])",
-          "legendFormat": "{{instance}} RX acked",
-          "refId": "B",
-          "range": true,
-          "instant": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "rate(plc_tx_mpdu_coll_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])",
-          "legendFormat": "{{instance}} TX collisions",
-          "refId": "C",
           "range": true,
           "instant": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "pps",
+          "unit": "bps",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 1,
             "fillOpacity": 10,
-            "showPoints": "never",
+            "showPoints": "auto",
             "spanNulls": false,
             "stacking": {
               "mode": "none"
@@ -1082,79 +1032,377 @@
         }
       },
       "gridPos": {
-        "h": 7,
-        "w": 12,
-        "x": 0,
-        "y": 42
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 15,
-      "title": "MPDU failures",
-      "description": "MAC frames that failed outright (after retries). Normally zero; anything here is lost traffic that higher layers had to recover.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "rate(plc_tx_mpdu_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])",
-          "legendFormat": "{{instance}} TX failed",
-          "refId": "A",
-          "range": true,
-          "instant": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "rate(plc_rx_mpdu_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])",
-          "legendFormat": "{{instance}} RX failed",
-          "refId": "B",
-          "range": true,
-          "instant": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "pps",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "gridPos": {
-        "h": 7,
+        "h": 8,
         "w": 12,
         "x": 12,
-        "y": 42
-      }
+        "y": 35
+      },
+      "interval": "5m"
+    },
+    {
+      "type": "row",
+      "id": 11,
+      "title": "All links together (local adapter)",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 43
+      },
+      "panels": [
+        {
+          "type": "timeseries",
+          "id": 12,
+          "title": "Physical-block error ratio",
+          "description": "Share of physical blocks (PBs) that failed and had to be resent, over all the local adapter's CSMA links. Some PB loss is normal on powerline; a sustained rise means noise or a worse channel. Empty while there is no traffic.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rate(plc_tx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) / (rate(plc_tx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) + rate(plc_tx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))",
+              "legendFormat": "{{instance}} TX",
+              "refId": "A",
+              "range": true,
+              "instant": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rate(plc_rx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) / (rate(plc_rx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) + rate(plc_rx_pbs_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))",
+              "legendFormat": "{{instance}} RX",
+              "refId": "B",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 44
+          }
+        },
+        {
+          "type": "timeseries",
+          "id": 13,
+          "title": "RX FEC bit-error rate",
+          "description": "Bit errors corrected by forward error correction at the local adapter. The reported figure is the adapter's own point-in-time value; the other is computed from the counters over the graph interval.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "plc_rx_fec_ber_pct{job=~\"$job\", instance=~\"$instance\"}",
+              "legendFormat": "{{instance}} (reported)",
+              "refId": "A",
+              "range": true,
+              "instant": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "100 * rate(plc_rx_ber_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) / (rate(plc_rx_ber_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) + rate(plc_rx_ber_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))",
+              "legendFormat": "{{instance}} (from counters)",
+              "refId": "B",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 44
+          }
+        },
+        {
+          "type": "timeseries",
+          "id": 33,
+          "title": "Powerline throughput",
+          "description": "Data carried over the powerline by the local adapter, all links together: physical blocks sent and received successfully, at 512 bytes each. Approximate: it counts every block as full, includes the adapters' own management traffic, and counts each block once however many attempts it took.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rate(plc_tx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) * 512 * 8",
+              "legendFormat": "{{instance}} TX",
+              "refId": "A",
+              "range": true,
+              "instant": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rate(plc_rx_pbs_pass_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]) * 512 * 8",
+              "legendFormat": "{{instance}} RX",
+              "refId": "B",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 52
+          }
+        },
+        {
+          "type": "timeseries",
+          "id": 14,
+          "title": "MPDU rate",
+          "description": "MAC frames (MPDUs) per second through the local adapter, and how often its transmissions collided with another adapter's. Each MPDU can carry many physical blocks, so a stream of large frames makes few MPDUs: use Powerline throughput for how much data is moving.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rate(plc_tx_mpdu_ackd_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])",
+              "legendFormat": "{{instance}} TX acked",
+              "refId": "A",
+              "range": true,
+              "instant": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rate(plc_rx_mpdu_ackd_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])",
+              "legendFormat": "{{instance}} RX acked",
+              "refId": "B",
+              "range": true,
+              "instant": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rate(plc_tx_mpdu_coll_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])",
+              "legendFormat": "{{instance}} TX collisions",
+              "refId": "C",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "pps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 59
+          }
+        },
+        {
+          "type": "timeseries",
+          "id": 15,
+          "title": "MPDU failures",
+          "description": "MAC frames that failed outright (after retries). Normally zero; anything here is lost traffic that higher layers had to recover.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rate(plc_tx_mpdu_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])",
+              "legendFormat": "{{instance}} TX failed",
+              "refId": "A",
+              "range": true,
+              "instant": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rate(plc_rx_mpdu_fail_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval])",
+              "legendFormat": "{{instance}} RX failed",
+              "refId": "B",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "pps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 59
+          }
+        }
+      ]
     },
     {
       "type": "row",
@@ -1165,7 +1413,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 49
+        "y": 44
       },
       "panels": []
     },
@@ -1173,7 +1421,7 @@
       "type": "timeseries",
       "id": 17,
       "title": "Mean bits per carrier",
-      "description": "Average modulation over the carriers in use, from the scheduled tone-map captures (forward direction only). Higher is a cleaner channel. Updated at the spectral interval, so it steps rather than flows.",
+      "description": "Average modulation over the carriers in use, from the scheduled tone-map captures (forward direction only). Higher is a cleaner channel. Updated at the capture interval, so it steps rather than flows.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1184,8 +1432,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "plc_mean_bits_per_carrier{job=~\"$job\", instance=~\"$instance\", peer=~\"$peer\"}",
-          "legendFormat": "{{instance}} → {{peer}}",
+          "expr": "label_replace(label_join((label_replace(plc_mean_bits_per_carrier{job=~\"$job\", instance=~\"$instance\", peer=~\"$peer\"}, \"mac\", \"$1\", \"peer\", \"(.*)\")) * on (job, instance, mac) group_left (alias) plc_station_info{job=~\"$job\", instance=~\"$instance\"}, \"name\", \"|\", \"alias\", \"mac\"), \"alias\", \"$1\", \"name\", \"^[|](.*)$\")",
+          "legendFormat": "{{instance}} → {{alias}}",
           "refId": "A",
           "range": true,
           "instant": false
@@ -1224,7 +1472,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 50
+        "y": 45
       }
     },
     {
@@ -1242,8 +1490,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "plc_active_carriers{job=~\"$job\", instance=~\"$instance\", peer=~\"$peer\"}",
-          "legendFormat": "{{instance}} → {{peer}}",
+          "expr": "label_replace(label_join((label_replace(plc_active_carriers{job=~\"$job\", instance=~\"$instance\", peer=~\"$peer\"}, \"mac\", \"$1\", \"peer\", \"(.*)\")) * on (job, instance, mac) group_left (alias) plc_station_info{job=~\"$job\", instance=~\"$instance\"}, \"name\", \"|\", \"alias\", \"mac\"), \"alias\", \"$1\", \"name\", \"^[|](.*)$\")",
+          "legendFormat": "{{instance}} → {{alias}}",
           "refId": "A",
           "range": true,
           "instant": false
@@ -1282,7 +1530,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 50
+        "y": 45
       }
     },
     {
@@ -1300,8 +1548,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "plc_band_edge_mhz{job=~\"$job\", instance=~\"$instance\", peer=~\"$peer\"}",
-          "legendFormat": "{{instance}} → {{peer}}",
+          "expr": "label_replace(label_join((label_replace(plc_band_edge_mhz{job=~\"$job\", instance=~\"$instance\", peer=~\"$peer\"}, \"mac\", \"$1\", \"peer\", \"(.*)\")) * on (job, instance, mac) group_left (alias) plc_station_info{job=~\"$job\", instance=~\"$instance\"}, \"name\", \"|\", \"alias\", \"mac\"), \"alias\", \"$1\", \"name\", \"^[|](.*)$\")",
+          "legendFormat": "{{instance}} → {{alias}}",
           "refId": "A",
           "range": true,
           "instant": false
@@ -1339,7 +1587,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 58
+        "y": 53
       }
     },
     {
@@ -1357,8 +1605,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "plc_channel_gap_carriers{job=~\"$job\", instance=~\"$instance\", peer=~\"$peer\"}",
-          "legendFormat": "{{instance}} → {{peer}} ({{profile}})",
+          "expr": "label_replace(label_join((label_replace(plc_channel_gap_carriers{job=~\"$job\", instance=~\"$instance\", peer=~\"$peer\"}, \"mac\", \"$1\", \"peer\", \"(.*)\")) * on (job, instance, mac) group_left (alias) plc_station_info{job=~\"$job\", instance=~\"$instance\"}, \"name\", \"|\", \"alias\", \"mac\"), \"alias\", \"$1\", \"name\", \"^[|](.*)$\")",
+          "legendFormat": "{{instance}} → {{alias}} ({{profile}})",
           "refId": "A",
           "range": true,
           "instant": false
@@ -1397,7 +1645,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 58
+        "y": 53
       }
     },
     {
@@ -1409,7 +1657,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 65
+        "y": 60
       },
       "panels": [
         {
@@ -1493,7 +1741,7 @@
             "h": 6,
             "w": 8,
             "x": 0,
-            "y": 59
+            "y": 54
           }
         },
         {
@@ -1551,7 +1799,7 @@
             "h": 6,
             "w": 8,
             "x": 8,
-            "y": 59
+            "y": 54
           }
         },
         {
@@ -1608,7 +1856,7 @@
             "h": 6,
             "w": 8,
             "x": 16,
-            "y": 59
+            "y": 54
           }
         }
       ]
@@ -1622,7 +1870,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 67
+        "y": 62
       },
       "panels": [
         {
@@ -1681,14 +1929,14 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 61
+            "y": 56
           }
         },
         {
           "type": "timeseries",
           "id": 27,
           "title": "Time since last good poll",
-          "description": "Age of each source's last successful poll: the oldest it got within each point on the graph. A source polled every 5 minutes shows a steady line near 300 s once each point covers 5 minutes or more, and climbs if polls stop. topology and linkstats follow PLC_SCRAPE_INTERVAL; tonemap follows the spectral interval.",
+          "description": "Age of each source's last successful poll: the oldest it got within each point on the graph. A source polled every 5 minutes shows a steady line near 300 s once each point covers 5 minutes or more, and climbs if polls stop. topology and linkstats follow PLC_SCRAPE_INTERVAL; tonemap follows the capture interval.",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1739,7 +1987,7 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 61
+            "y": 56
           }
         },
         {
@@ -1796,7 +2044,7 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 68
+            "y": 63
           }
         },
         {
@@ -1853,7 +2101,7 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 68
+            "y": 63
           }
         },
         {
@@ -1910,7 +2158,7 @@
             "h": 7,
             "w": 8,
             "x": 0,
-            "y": 75
+            "y": 70
           }
         },
         {
@@ -1968,7 +2216,7 @@
             "h": 7,
             "w": 8,
             "x": 8,
-            "y": 75
+            "y": 70
           }
         },
         {
@@ -2025,7 +2273,7 @@
             "h": 7,
             "w": 8,
             "x": 16,
-            "y": 75
+            "y": 70
           }
         }
       ]

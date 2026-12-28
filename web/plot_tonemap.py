@@ -213,7 +213,7 @@ def spectrum(captures, out, title, labels, profile=None, annotate=True, compare=
     if n > 1 or compare:
         ax.plot(f, latest, drawstyle="steps-mid", color=LINE, lw=0.9, zorder=4)
         handles.insert(0, Line2D([], [], color=LINE, lw=1.4, label="newest capture"))
-    else:                                          # a single capture: filled, as before
+    else:                                          # a single capture: filled
         ax.fill_between(f, latest, step="mid", color=RANGE, alpha=0.85, lw=0, zorder=3)
         handles.insert(0, mpatches.Patch(color=RANGE, alpha=0.85, label="bit-loading (newest capture)"))
     if compare:
@@ -249,7 +249,7 @@ def waterfall(captures, out, title, labels, profile=None, figsize=(11, 5.6), sub
     scale sits horizontally underneath. Also renders the daily-summary chart."""
     import numpy as np
     p = _prof(profile)
-    m = min(len(bits) for _, bits in captures)   # captures can differ in length (e.g. corrected pre-fix ones)
+    m = min(len(bits) for _, bits in captures)   # captures can differ in length
     freq0 = np.asarray(captures[0][0][:m], dtype=float)
     half = 0.5 / CARRIERS_PER_MHZ
     x0, x1 = float(freq0[0]) - half, float(freq0[-1]) + half   # each column centred on its carrier

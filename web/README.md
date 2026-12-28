@@ -2,12 +2,14 @@
 
 The web UI, served by the collector process on `PLC_WEB_PORT`.
 
-- `index.html`: the single page, six tabs switched by URL fragment:
-  **View** (`#view`: network map, anchor/peer chooser, the pair's stats, spectral views and
-  daily summary with a date picker), **Files** (`#files`: capture sets and daily
-  analyses, sortable, with download / retire / delete; export and import), **Configure**
-  (`#configure`: adapter names, runtime settings, deployment settings),
-  **Status** (`#status`), **About** (`#about`) and **Reference** (`#reference`).
+- `index.html`: the single page, six tabs switched by URL fragment: **View**
+  (`#view`: network map, anchor/peer chooser, the pair's stats, spectrum and
+  waterfall, and the daily summary with a date chooser), **Files** (`#files`:
+  capture sets and daily analyses, sortable, with download / retire / delete;
+  export and import), **Configure** (`#configure`: adapter labels, runtime
+  settings, deployment settings), **Status** (`#status`: host, adapters, link
+  errors, command health), **About** (`#about`) and **Reference**
+  (`#reference`).
 - `webui.py`: HTTP routes (see its docstring) and plot rendering.
 - `plot_tonemap.py`: the two views, **spectrum** (newest capture over the span's
   typical and full range, annotated; optional plain / compare-with) and

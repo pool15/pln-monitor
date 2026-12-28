@@ -32,20 +32,24 @@ new versions.
 
 ## Making a release
 
-1. Make sure CI passes on the commit to release.
-2. **Check it on real hardware.** CI can't reach an adapter. Build the commit
+1. **For a new minor version**, change the image tag (`0.1` → `0.2`) in
+   `deploy/docker-compose.yml`, `deploy/portainer-stack.yml`, `deploy/README.md`,
+   the main README and `.github/ISSUE_TEMPLATE/hardware-report.yml`.
+2. Make sure CI passes on the commit to release.
+3. **Check it on real hardware.** CI can't reach an adapter. Build the commit
    on a host with an adapter (see `deploy/README.md`, "Building from a
    checkout") and check the web UI (network map, spectrum, waterfall), the
    decoder cross-check on the Status page, and `/metrics`.
-3. Tag and push the tag:
+4. Tag and push the tag:
 
    ```sh
    git tag -a v0.2.0 -m "v0.2.0"
    git push origin v0.2.0
    ```
 
-4. Watch the Release workflow. When it finishes, the image and the GitHub
-   Release are published.
+5. Watch the Release workflow. When it finishes, the image and the GitHub
+   Release are published. The release notes are generated from the commits; edit
+   the release on GitHub to say what changed for users.
 
 **First release only:** check the container package's visibility (the
 repository's Packages list, then the package's settings). A package created by

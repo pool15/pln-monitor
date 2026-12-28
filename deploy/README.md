@@ -31,8 +31,8 @@ Then open `http://<host>:8080/`, and point Prometheus at
 docker compose logs -f
 ```
 
-To update: `docker compose pull && docker compose up -d`. The image tag `0.1`
-follows the newest 0.1.x release; pin a full version such as `0.1.0` in
+To update: `docker compose pull && docker compose up -d`. The image tag `0.2`
+follows the newest 0.2.x release; pin a full version such as `0.2.0` in
 `docker-compose.yml` to update only when you choose.
 
 ## Portainer
@@ -65,7 +65,7 @@ stack can use it by changing its `image:` line.
 | `cap_drop: [ALL]`, `cap_add: [NET_RAW]` | The only capability needed. Only the three open-plc-utils tools can use it. |
 | `read_only: true`, `tmpfs: /tmp` | The image can't be changed at run time; `/tmp` holds plot scratch files. |
 | `env_file` | `PLC_IFACE` (required) and any other settings. |
-| volume `pln_data` at `/data` | Captures, analyses, settings and adapter names. |
+| volume `pln_data` at `/data` | Captures, analyses, settings and adapter labels. |
 | `restart: unless-stopped`, log rotation | Usual for a long-running service. |
 
 The image runs as an unprivileged user (uid 10001) and has no setuid or

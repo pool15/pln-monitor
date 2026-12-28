@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""pln-monitor daily gap analysis.
+"""pln-monitor daily analysis.
 
-Once a day (at the configured time, in the display zone) and on demand from the UI, analyse the
-last 24 h of stored tone-map captures for every link and write one JSON result,
-plus a small waterfall chart per link, under DATA_DIR/analysis/ (the newest PLC_ANALYSIS_KEEP results are kept):
+Once a day (at the configured time, in the display zone) and on demand from the UI,
+analyse the last 24 h of stored tone-map captures for every link and write one JSON
+result, plus a small waterfall chart per link, under DATA_DIR/analysis/ (the newest
+PLC_ANALYSIS_KEEP results are kept):
 
     analysis/2026-11-12.json
     analysis/2026-11-12/<anchor>_<peer>.png
@@ -18,6 +19,11 @@ Per link it reports, in hedged plain language:
                          (EN 50561-1 dynamic broadcast exclusion)
   * margin               how often carriers flip between live and dead
   * day vs night         loading per band, where it differs
+  * mains-cycle slots    whether one part of the mains cycle carries less than
+                         the rest: how much, on which bands, how steadily, at
+                         what time of day, and on which links
+  * stale captures       captures identical to the one before, which hold no
+                         new measurement
   * path vs noise        only when the reverse direction is captured too:
                          weak both ways = wiring path; one way = receiver noise
 and, across all links, which regulatory profile best matches the notches the
@@ -53,6 +59,12 @@ CARRIERS_PER_MHZ = 40.96
 GROUP = 4                    # tone maps vary in groups of 4 carriers (~98 kHz)
 DAY_HOURS = range(7, 17)     # local hours in the configured time zone
 NIGHT_HOURS = list(range(19, 24)) + list(range(0, 5))
+SLOTS = 6                    # AV2 tone-map slots, numbered 0-5 as in the capture files
+SLOT_WEAK = 0.85             # a slot is weak when it typically carries less than this of the link's median slot (slot_stats)
+SLOT_STEADY = 0.15           # middle-half spread of that ratio below which the loss counts as steady
+SLOT_SWING = 0.15            # change between times of day worth reporting
+SLOT_BLOCK_H = 4             # time-of-day blocks (hours, in the display zone)
+SLOT_BLOCK_MIN = 6           # captures a block needs
 UTC = _dt.timezone.utc
 
 # Findings are stored as a message key plus values ("msg", "p") and turned into
@@ -86,6 +98,21 @@ MESSAGES = {
                   "with evening appliance noise or night-time shortwave propagation.",
     "night_more": "{band} MHz carries {d} bits/carrier more at night ({night}) than by day ({day}). Consistent "
                   "with evening appliance noise or night-time shortwave propagation.",
+    "slot_weak": "Slot {slot} of the mains cycle typically carries {loss} less than the link's median slot, "
+                 "{scope}. {spread} It costs the link about {cost} of its capacity. Consistent with a noise source, "
+                 "or a load on the wiring, that acts at one part of the mains cycle.",
+    "slot_swing": "Slot {slot} is weakest at {lo_when} ({lo} of the median slot) and strongest at {hi_when} ({hi}).",
+    "slot_shared": "Slot {slot} is also weak on {others}: consistent with one source reaching several "
+                   "adapters, or with similar devices near each: many power supplies act at the same point of the cycle.",
+    "slot_only": "Slot {slot} isn't weak on {others}: consistent with a source on this link's own path or near its "
+                 "receiver.",
+    "slots_even": "Mains-cycle slots are balanced: the weakest (slot {slot}) carries {ratio} of the median slot.",
+    "stale": "Captures identical to the one before: {n} of {total}, {hours}. The adapters hadn't updated the tone "
+             "map in between, most likely because little traffic crossed the link, so those captures repeat an old "
+             "measurement.",
+    "stale_most": "Captures identical to the one before: {n} of {total}, {hours}. The adapters hadn't updated the "
+                  "tone map in between, most likely because little traffic crossed the link. The findings here may "
+                  "describe an earlier state, and steadiness can't be judged.",
     "path_loss": "Weak in both directions at {bands} MHz: consistent with loss on the wiring path (long or spliced "
                  "runs, junctions) rather than noise at either end.",
     "noise_near": "{band} MHz is worse into {rx} ({lo} vs {hi} bits): consistent with local noise near {rx}.",
@@ -114,6 +141,15 @@ def _fmt_hours(ranges, tz) -> str:
     return ", ".join(out) + " " + fmt_time(ranges[-1][1], tz, "%Z")
 
 
+_MAC_TOKEN = re.compile(r"@((?:[0-9A-F]{2}:){5}[0-9A-F]{2})@")
+
+
+def _token(mac: str) -> str:
+    """An adapter inside a stored finding: replaced by its label when shown, so the text
+    follows a later correction."""
+    return f"@{mac}@"
+
+
 def finding_text(f: dict, tz) -> str:
     if "msg" not in f:                         # results stored before findings were structured
         return f.get("text", "")
@@ -126,8 +162,34 @@ def finding_text(f: dict, tz) -> str:
         return f["msg"]
 
 
-def render_result(res: dict | None, tz) -> dict | None:
-    """A stored result with its times and finding texts rendered for display."""
+def _show_labels(res: dict, tz, hist: dict) -> None:
+    """Show each link's adapters by the labels they had when the result was made, and say
+    where one changed within the hours it covers."""
+    import labels
+    t = _dt.datetime.fromisoformat(res["generated_utc"].replace("Z", "+00:00"))
+    start = _dt.datetime.fromisoformat(res["window_utc"][0].replace("Z", "+00:00"))
+
+    def show(mac, stored):
+        return (labels.label_at(hist, mac, t) or mac) if mac in hist else stored or mac
+
+    stored = {}
+    for ln in res.get("links", []):
+        stored.update({ln["anchor"]: ln.get("anchor_name"), ln["peer"]: ln.get("peer_name")})
+    sub = lambda s: _MAC_TOKEN.sub(lambda m: show(m[1], stored.get(m[1])), s)      # noqa: E731
+    for ln in res.get("links", []):
+        ln["anchor_name"], ln["peer_name"] = (show(ln[k], ln.get(k + "_name")) for k in ("anchor", "peer"))
+        ln["tags"] = [sub(x) for x in ln.get("tags", []) if isinstance(x, str)]
+        notes = [f"{show(mac, None)} was labelled {old or mac} until {fmt_time(at, tz)}."
+                 for mac in (ln["anchor"], ln["peer"]) for at, old, new in labels.changes(hist, mac, start, t)[-1:]]
+        if notes:
+            ln["label_note"] = " ".join(notes)
+        for f in ln["findings"]:
+            f["text"] = sub(f["text"])
+
+
+def render_result(res: dict | None, tz, hist: dict | None = None) -> dict | None:
+    """A stored result with its times, labels and finding texts rendered for display.
+    `hist` is the adapters' labels (labels.py)."""
     if not res:
         return res
     res = json.loads(json.dumps(res))         # deep copy
@@ -137,9 +199,14 @@ def render_result(res: dict | None, tz) -> dict | None:
     for link in res.get("links", []):
         for f in link["findings"]:
             f["text"] = finding_text(f, tz)
+    if "window_utc" in res:
+        _show_labels(res, tz, hist or {})
+    for link in res.get("links", []):
         if "headline_idx" in link:
             link["headline"] = link["findings"][link["headline_idx"]]["text"]
     return res
+
+
 BANDS = [(1.8, 6), (6, 10), (10, 14), (14, 18), (18, 22), (22, 26), (26, 30),
          (30, 40), (40, 50), (50, 60), (60, 68)]
 
@@ -230,10 +297,12 @@ def _hours(times: list[_dt.datetime], step_s: float) -> list:
 
 # ----- loading ----------------------------------------------------------------
 def _read(path: str):
+    """(freq, mean bits, slots) of one capture; slots is uint8[carrier, SLOTS]."""
     with open(path, newline="", encoding="utf-8") as fh:
-        rows = list(csv.DictReader(fh))
-    return (np.array([float(r["freq_mhz"]) for r in rows]),
-            np.array([float(r["bits_mean"]) for r in rows]))
+        cols = next(csv.reader([fh.readline()]))
+        want = [cols.index(c) for c in ["freq_mhz", "bits_mean"] + [f"s{i}" for i in range(SLOTS)]]
+        a = np.loadtxt(fh, delimiter=",", usecols=want, ndmin=2)
+    return a[:, 0], a[:, 1], a[:, 2:].astype(np.uint8)
 
 
 def _parse_name(path: str):
@@ -264,27 +333,135 @@ def collect(captures_dir: str, end: _dt.datetime, hours: float = WINDOW_H) -> di
     return links
 
 
-def load_series(items) -> tuple[np.ndarray, np.ndarray, list]:
-    """Stack a link's captures into (freq, M[time, carrier], times)."""
+def load_series(items) -> tuple[np.ndarray, np.ndarray, list, np.ndarray]:
+    """Stack a link's captures into (freq, M[time, carrier], times, S[time, carrier, slot])."""
     data, times = [], []
     for ts, f in items:
         try:
-            fr, b = _read(f)
+            fr, b, sl = _read(f)
         except Exception:
             continue                  # vanished or mid-write: skip
         if len(b):
-            data.append((fr, b))
+            data.append((fr, b, sl))
             times.append(ts)
     if not data:
-        return np.array([]), np.zeros((0, 0)), []
-    n = min(len(b) for _, b in data)  # older corrected captures are 44 carriers shorter
-    return data[0][0][:n], np.array([b[:n] for _, b in data]), times
+        return np.array([]), np.zeros((0, 0)), [], np.zeros((0, 0, SLOTS), np.uint8)
+    n = min(len(b) for _, b, _ in data)  # captures can differ in length
+    return (data[0][0][:n], np.array([b[:n] for _, b, _ in data]), times,
+            np.array([sl[:n] for _, _, sl in data]))
+
+
+# ----- mains-cycle slots and stale captures ---------------------------------------
+def _stale(S: np.ndarray) -> np.ndarray:
+    """Which captures equal the one before in every carrier and slot. A tone map is only
+    renewed while traffic flows, and a live link practically never repeats one exactly."""
+    out = np.zeros(len(S), bool)
+    if len(S) > 1:
+        out[1:] = (S[1:] == S[:-1]).all(axis=(1, 2))
+    return out
+
+
+def _slot_ratios(bits: np.ndarray) -> np.ndarray:
+    """Each slot's bits over the median slot's, row by row (NaN where nothing is loaded).
+    Against the median, one or two weak slots don't shift the reference."""
+    ref = np.median(bits, axis=1, keepdims=True)
+    return np.divide(bits, ref, out=np.full(bits.shape, np.nan), where=ref > 0)
+
+
+def slot_stats(freq, S, times, notch, tz=UTC) -> dict | None:
+    """How evenly a link's bits spread over the mains-cycle slots. The adapters don't say
+    where in the cycle a slot sits, so slots are only ever compared with each other."""
+    total = S.sum(axis=1, dtype=np.int64).astype(float)              # [time, slot]
+    R = _slot_ratios(total)
+    ok = ~np.isnan(R).any(axis=1)
+    if ok.sum() < MIN_CAPTURES:
+        return None
+    R, total = R[ok], total[ok]
+    hrs = np.array([t.astimezone(tz).hour for t, k in zip(times, ok) if k])
+    q1, med, q3 = np.quantile(R, [0.25, 0.5, 0.75], axis=0)
+    blocks = []
+    for h in range(0, 24, SLOT_BLOCK_H):
+        m = (hrs >= h) & (hrs < h + SLOT_BLOCK_H)
+        if m.sum() >= SLOT_BLOCK_MIN:
+            blocks.append({"from": h, "to": h + SLOT_BLOCK_H, "captures": int(m.sum()),
+                           "ratio": [round(float(x), 2) for x in np.median(R[m], axis=0)]})
+    bands = []
+    for lo, hi in BANDS:                  # bands too weak to compare slots in are left out
+        m = (freq >= lo) & (freq < hi) & ~notch
+        if not m.any():
+            continue
+        per = S[ok][:, m].mean(axis=(0, 1))
+        ref = float(np.median(per))
+        if ref >= 1.0:
+            bands.append({"band": f"{lo:g}–{hi:g}", "ratio": [round(float(x / ref), 2) for x in per]})
+    weak = []
+    for i in np.argsort(med):
+        if med[i] >= SLOT_WEAK or q3[i] >= 1.0:       # typically, not just now and then
+            continue
+        hit = [b["band"] for b in bands if b["ratio"][i] < SLOT_WEAK]
+        # capacity lost against a link whose every slot matched the median one
+        ref = np.median(total, axis=1)
+        cost = float(np.median((ref - total[:, i]) / (ref * SLOTS)))
+        weak.append({"slot": int(i), "bands": hit, "broadband": len(hit) >= max(2, 2 * len(bands) / 3),
+                     "steady": bool(q3[i] - q1[i] < SLOT_STEADY), "cost": round(cost, 3)})
+    return {"captures": int(ok.sum()), "ratio": [round(float(x), 2) for x in med],
+            "spread": [[round(float(a), 2), round(float(b), 2)] for a, b in zip(q1, q3)],
+            "blocks": blocks, "bands": bands, "weak": weak}
+
+
+def _slot_findings(st: dict) -> list[dict]:
+    if not st["weak"]:
+        i = int(np.argmin(st["ratio"]))
+        return [_f("info", "slots_even", slot=i, ratio=f"{st['ratio'][i]:.0%}")]
+    out = []
+    for w in st["weak"]:
+        i = w["slot"]
+        lo, hi = st["spread"][i]
+        scope = ("across most of the spectrum" if w["broadband"] else
+                 f"mainly at {', '.join(w['bands'])} MHz" if w["bands"] else "with no one band standing out")
+        spread = (f"The loss is steady (usually {1 - hi:.0%}–{1 - lo:.0%})." if w["steady"] else
+                  f"The loss varies from capture to capture (usually {1 - hi:.0%}–{1 - lo:.0%}).")
+        out.append(_f("note", "slot_weak", f"weak mains-cycle slot {i}", slot=i, loss=f"{1 - st['ratio'][i]:.0%}",
+                      scope=scope, spread=spread, cost=f"{w['cost']:.0%}"))
+        if len(st["blocks"]) > 1:
+            a = min(st["blocks"], key=lambda b: b["ratio"][i])
+            b = max(st["blocks"], key=lambda b: b["ratio"][i])
+            if b["ratio"][i] - a["ratio"][i] >= SLOT_SWING:
+                when = lambda x: f"{x['from']:02d}:00–{x['to']:02d}:00"  # noqa: E731
+                out.append(_f("info", "slot_swing", slot=i, lo_when=when(a), lo=f"{a['ratio'][i]:.0%}",
+                              hi_when=when(b), hi=f"{b['ratio'][i]:.0%}"))
+    return out
+
+
+def compare_slots(links: list[dict]) -> None:
+    """Add to each weak-slot finding whether the same slot is weak on the other links. A
+    link's own reverse direction isn't "another link"."""
+    for ln in links:
+        out = []
+        for f in ln["findings"]:
+            out.append(f)
+            if f["msg"] != "slot_weak":
+                continue
+            i, hit, miss = f["p"]["slot"], [], []
+            for o in links:
+                st = o["stats"].get("slots")
+                if not st or {o["anchor"], o["peer"]} == {ln["anchor"], ln["peer"]}:
+                    continue
+                (hit if any(w["slot"] == i for w in st["weak"]) else miss).append(
+                    f"{_token(o['anchor'])} → {_token(o['peer'])}")
+            if hit:
+                out.append(_f("info", "slot_shared", slot=i, others=", ".join(hit)))
+            elif miss:
+                out.append(_f("info", "slot_only", slot=i, others=", ".join(miss)))
+        ln["findings"] = out
 
 
 # ----- per-link analysis --------------------------------------------------------
-def analyse_link(freq, M, times, profile, reverse=None, names=("A", "B"), tz=UTC) -> dict:
+def analyse_link(freq, M, times, profile, reverse=None, names=("A", "B"), tz=UTC,
+                 slots=None) -> dict:
     """Findings for one direction of one link. `reverse` = (freq, M, times) of the
-    opposite direction over the same window, if captured."""
+    opposite direction over the same window, if captured; `slots` the per-slot bits
+    [time, carrier, slot]."""
     find: list[dict] = []
     full = len(times) >= MIN_CAPTURES       # time-series findings need a run of captures
     stats: dict = {"captures": len(times), "reduced": not full}
@@ -306,6 +483,18 @@ def analyse_link(freq, M, times, profile, reverse=None, names=("A", "B"), tz=UTC
         find.append(_f("info", "reduced", n=len(times), min=MIN_CAPTURES))
     find.append(_f("info", "overview", n=len(times), active=stats["active_median"], bits=stats["mean_bits"],
                    edge=f"{edge_f:.1f}"))
+
+    # -- captures that repeat the one before
+    most = False
+    if slots is not None and len(times) > 1:
+        stale = _stale(slots)
+        stats["stale"] = int(stale.sum())
+        if stale.any():
+            most = bool(stale.sum() >= (len(times) - 1) / 2)
+            step = float(np.median(np.diff([t.timestamp() for t in times])))
+            find.append(_f("note" if most else "info", "stale_most" if most else "stale",
+                           "stale captures" if most else None, n=int(stale.sum()), total=len(times),
+                           hours=_hours([times[i] for i in np.where(stale)[0]], step)))
 
     # -- regulatory notches: dark / reduced / loaded, against neighbouring loading
     verdict = {"dark": [], "reduced": [], "loaded": [], "weak": []}
@@ -409,6 +598,13 @@ def analyse_link(freq, M, times, profile, reverse=None, names=("A", "B"), tz=UTC
             find.append(_f("note", "dead_block", "intermittent dead block", band=_fmt_mhz(r["lo"], r["hi"]),
                            overlaps=ov, n=r["captures"], total=len(times), hours=r["hours"]))
 
+    # -- mains-cycle slots
+    if full and slots is not None:
+        st = slot_stats(freq, slots, times, notch, tz)
+        stats["slots"] = st
+        if st:
+            find += _slot_findings(st)
+
     # -- margin: live/dead flipping between consecutive captures
     if full:
         use = inrange & ~notch
@@ -416,9 +612,11 @@ def analyse_link(freq, M, times, profile, reverse=None, names=("A", "B"), tz=UTC
         flip_step = float((L[1:] != L[:-1]).mean())
         flip_any = float((L.any(axis=0) & ~L.all(axis=0)).mean())
         stats.update(flip_step=round(flip_step, 3), flip_any=round(flip_any, 3))
+        # repeats of an old map would pass for a stable link
         lvl = "warn" if flip_any >= 0.25 else "note" if flip_any >= 0.10 else "info"
-        find.append(_f(lvl, "margin_" + lvl, {"warn": "marginal link", "note": "margin", "info": None}[lvl],
-                       any=f"{flip_any:.0%}", step=f"{flip_step:.1%}"))
+        if lvl != "info" or not most:
+            find.append(_f(lvl, "margin_" + lvl, {"warn": "marginal link", "note": "margin", "info": None}[lvl],
+                           any=f"{flip_any:.0%}", step=f"{flip_step:.1%}"))
 
     # -- loading by band, day vs night
     hrs = np.array([t.astimezone(tz).hour for t in times])     # day/night by local time
@@ -509,14 +707,27 @@ def render_chart(freq, M, times, profile, out: str, title: str, tz=UTC) -> None:
 _RANK = {"warn": 2, "note": 1, "info": 0}
 
 
+def _grade(ln: dict) -> None:
+    """A link's overall level, headline finding and tags, from its findings."""
+    fs = ln["findings"]
+    worst = max(fs, key=lambda f: _RANK[f["level"]])
+    flagged = sorted((f for f in fs if _RANK[f["level"]] and f.get("tag")), key=lambda f: -_RANK[f["level"]])
+    reduced = ln["stats"].get("reduced", False)
+    ln.update(level=worst["level"], headline_idx=fs.index(worst) if _RANK[worst["level"]] else len(fs) - 1,
+              reduced=reduced,
+              tags=list(dict.fromkeys(f["tag"] for f in flagged)) + (["reduced summary"] if reduced else []))
+
+
 def run_analysis(captures_dir: str, out_dir: str, profile, profiles, end=None, trigger="manual",
-                 aliases=None, decoder=None, tz=UTC) -> dict:
+                 hist=None, decoder=None, tz=UTC) -> dict:
     """Analyse the WINDOW_H hours ending at `end`. Times are stored in UTC; `tz`
     (the display zone) sets the result's date, the day/night split and the
-    chart's time labels. render_result() turns the stored result into text."""
+    chart's time labels. render_result() turns the stored result into text.
+    `hist` is the adapters' labels (labels.py)."""
     end = end or _dt.datetime.now(UTC)
-    aliases = aliases or {}
-    name = lambda m: aliases.get(m, m)  # noqa: E731
+    import labels
+    hist = hist or {}
+    name = lambda m: labels.label_at(hist, m, end) or m  # noqa: E731
     date = end.astimezone(tz).strftime("%Y-%m-%d")
     chart_dir = os.path.join(out_dir, date)
     if os.path.isdir(chart_dir):
@@ -537,36 +748,28 @@ def run_analysis(captures_dir: str, out_dir: str, profile, profiles, end=None, t
     links = collect(captures_dir, end)
     series = {k: load_series(v) for k, v in links.items()}
     evidence = []
-    for (a, p), (freq, M, times) in sorted(series.items()):
+    for (a, p), (freq, M, times, S) in sorted(series.items(), key=lambda kv: kv[0]):
         if not len(times):
             result["skipped"].append({"anchor": a, "peer": p, "captures": 0,
                                       "reason": "no readable captures in the window"})
             continue
         rev = series.get((p, a))
-        r = analyse_link(freq, M, times, profile, reverse=rev if rev and len(rev[2]) else None,
-                         names=(name(a), name(p)), tz=tz)
+        r = analyse_link(freq, M, times, profile, reverse=rev[:3] if rev and len(rev[2]) else None,
+                         names=(_token(a), _token(p)), tz=tz, slots=S)
         if r["suppressed"] is not None:
             evidence.append(r["suppressed"])
         slug = f"{a.replace(':', '')}_{p.replace(':', '')}"
         try:
             render_chart(freq, M, times, profile, os.path.join(chart_dir, slug + ".png"),
-                         f"{name(a)} → {name(p)} — last {WINDOW_H} h", tz=tz)
+                         f"Last {WINDOW_H} hours", tz=tz)
             chart = slug + ".png"
         except Exception:
             chart = None
-        worst = max((f for f in r["findings"]), key=lambda f: _RANK[f["level"]])
-        flagged = sorted((f for f in r["findings"] if _RANK[f["level"]] and f.get("tag")),
-                         key=lambda f: -_RANK[f["level"]])
-        tags = list(dict.fromkeys(f["tag"] for f in flagged))
-        if r["stats"].get("reduced"):
-            tags.append("reduced summary")
-        fs = r["findings"]
-        headline_idx = fs.index(worst) if _RANK[worst["level"]] else len(fs) - 1
         result["links"].append({"anchor": a, "peer": p, "anchor_name": name(a), "peer_name": name(p),
-                                "level": worst["level"], "headline_idx": headline_idx,
-                                "reduced": r["stats"].get("reduced", False),
-                                "tags": tags,
                                 "findings": r["findings"], "stats": r["stats"], "chart": chart})
+    compare_slots(result["links"])
+    for ln in result["links"]:
+        _grade(ln)
     if evidence:
         scores = profile_scores(evidence, profiles)
         best = scores[0]
@@ -723,7 +926,7 @@ def run(trigger: str = "manual") -> dict | None:
         import regprofile
         _d, profiles = regprofile.load_all()
         res = run_analysis(_backend.CAPTURE_DIR, out_dir(), _backend.REG_PROFILE, profiles,
-                           trigger=trigger, aliases=_backend.load_aliases(),
+                           trigger=trigger, hist=_backend.load_labels(),
                            decoder=_backend._xcheck_status(), tz=_tz())
         _save(out_dir(), res, getattr(_backend, "ANALYSIS_KEEP", DEFAULT_KEEP))
         _state["pairs"] = len(res["links"])
@@ -758,7 +961,7 @@ def latest(date: str | None = None) -> dict:
     """The result for `date` (default: the newest), the dates available, and run status."""
     st = dict(_state)
     st["next_scheduled"] = _next_scheduled()
-    return {"result": render_result(load_result(out_dir(), date), _tz()), "dates": _dates(out_dir())[::-1],
+    return {"result": render_result(load_result(out_dir(), date), _tz(), _backend.load_labels()), "dates": _dates(out_dir())[::-1],
             "status": st}
 
 
@@ -833,7 +1036,7 @@ def main(argv=None) -> int:
     here = os.path.dirname(os.path.abspath(__file__))
     sys.path.insert(0, os.path.join(os.path.dirname(here), "collector"))
     import regprofile
-    ap = argparse.ArgumentParser(description="pln-monitor daily gap analysis (offline)")
+    ap = argparse.ArgumentParser(description="pln-monitor daily analysis (offline)")
     ap.add_argument("captures")
     ap.add_argument("--profile")
     ap.add_argument("--out", default="analysis-out")

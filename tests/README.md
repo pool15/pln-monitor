@@ -9,7 +9,7 @@ No adapters and no root needed: `fakebin/` holds stand-ins for `plcstat`,
 `plctone` and `int6ktone` that replay the captures in `samples/`. The runner
 starts two collectors on loopback ports (A with `PLC_UI_TOKEN` set and a
 regulatory profile given in the environment, B with neither), runs the
-scripts below against them, stops them and exits non-zero if anything failed,
+scripts below, stops the collectors and exits non-zero if anything failed,
 printing the collectors' logs.
 
 | Script | Checks |
@@ -18,6 +18,9 @@ printing the collectors' logs.
 | `hostile.py` | Request forgery and token checks, request size limits, settings bounds, hostile MAC addresses (never reach a command line), path traversal, security headers, import gating. |
 | `roundtrip.py` | Export and import through the UI and the CLI: conflicts, choices, retention, cancel, and 23 malicious bundles (zip-slip, symlinks, bad checksums, zip bombs and so on), none of which may change anything. |
 | `counters.py` | The all-links counters never fall: a fall is carried forward, across collector restarts too; bad state files are ignored; SIGTERM saves the state. Runs its own collector. |
+| `slots.py` | The daily analysis's mains-cycle slot and stale-capture findings, on synthetic captures with known weaknesses; a manual capture that repeats the last one is reported. |
+| `labels.py` | Adapter labels and the times they apply from: changes, swaps, corrections and refusals; the upgrade from `aliases.json`; what summaries and graphs show after a change; export and import. |
+| `links.py` | Per-link statistics: totals, the 15-minute window, counter resets, adapters leaving, failed reads. |
 
 `hostile.py` leaves a capture in collector B that `roundtrip.py` exports, so
 they run in that order.

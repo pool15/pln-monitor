@@ -83,10 +83,14 @@ One process holds the poller, the web UI and the exporter.
   client install, and no raw-network access needed on the desktop (which
   Windows can't easily give anyway).
 
-The poller runs on two cadences: **fast** (every 15 s: topology and link
-counters, cheap) and **slow** (every 5 minutes by default: tone maps, which
-cost more and are less volatile). The HTTP handlers serve cached results and
-never wait on a device.
+The poller runs on three cadences: **fast** (every 15 s by default: topology and
+the all-links counters, cheap), **per link** (every 60 s: each remote adapter's own
+link statistics, one command per adapter) and **slow** (every 5 minutes by
+default: tone maps, which cost more and are less volatile). `/metrics` serves
+cached results and never waits on a device. Nor does the web UI in normal use;
+it waits only when it is asked for something new: a manual capture, a graph of a
+pair with no captures yet, or the anchor's current PHY rates (cached for 15 s, with
+a short timeout).
 
 ## 4. Talking to the adapters
 
@@ -96,6 +100,7 @@ never wait on a device.
 | --- | --- |
 | Topology, PHY rates, roles, firmware | `plcstat -i IFACE -t` (optionally addressed to a remote adapter) |
 | Link counters | `plcstat -i IFACE -d tx\|rx -s CSMA-ALL` |
+| Link counters, one link | `plcstat -i IFACE -d both -s CSMA-PEER -p PEER` |
 | Tone map X→Y | `plctone -i IFACE X Y` (patched) |
 | Decoder cross-check | `int6ktone -i IFACE Y X` |
 
@@ -168,18 +173,37 @@ that class of error, and a mis-decode would otherwise be invisible.
 | `captures/<anchor>_<peer>-<UTC time>-<auto\|manual>.csv` | One tone map: carrier, MHz, six slots, mean bits. |
 | `analysis/<date>.json`, `analysis/<date>/*.png` | Daily analysis results and charts. |
 | `settings.json` | Runtime settings saved from the UI. |
-| `aliases.json` | Adapter names. |
+| `labels.json` | Each adapter's labels, with the time each applies from. |
+| `aliases.json` | The current labels only, for versions before 0.2.0. |
+| `counter-offsets.json` | What keeps the exported counters from falling (section 7). |
 
 *Why files:* a capture is the natural shareable unit; files are easy to
 inspect, copy, back up and delete; and the volume is small (a few hundred
 captures per link). The file name carries everything needed to index it, so
 no separate index can drift.
 
+- **A label is only a label, but it has a start time** (`collector/labels.py`).
+  Everything is measured and stored by MAC address; a label tells the operator
+  which adapter that is. *Label, status and location are three separate things,
+  never mixed:* the operator decides what a label means, the app sees for itself
+  whether an adapter is on the network, and its location can't be known. Because
+  people do label by room, and move adapters, past data shows the label that
+  applied at the time: a graph's title goes by its newest capture, an earlier
+  capture is listed with its own labels, and a summary goes by when it was made.
+  Menus, the map and the file lists show current labels. A change
+  therefore asks one question: from when, or for everything so far as well (a
+  typo, a better word)? Two adapters can't have one label at the same time, so
+  exchanging two is a single change. Labels are applied when something is shown,
+  never written into captures, so every correction can be corrected again.
+  Prometheus also stores the label at the time, but can't be corrected. Once
+  `labels.json` exists it is what counts: labels changed after going back to a
+  version before 0.2.0 are not picked up again on upgrading.
 - **Captures are keyed by anchor and peer**, because a tone map is
   directional and depends on which adapter it was read from.
 - **Origin is part of the name** (`auto` for scheduled, `manual` for the
   capture button or a graph needing data). Retention by age only removes
-  `auto` captures; your own captures stay until you retire them.
+  `auto` captures; your own stay until you retire them, or until the per-link cap
+  is reached, which removes the oldest whatever their origin (section 12).
 - **Everything is stored in UTC**; only the display follows the configured
   time zone (section 10).
 
@@ -192,6 +216,19 @@ channel-gap count), the decoder check, poll health and collector health
 (uptime, CPU, memory, file descriptors). Served by a small standard-library
 exporter with `# HELP`/`# TYPE` and proper label escaping.
 
+- **Per-link link statistics are on the Status page**, read once a minute with
+  `CSMA-PEER` (with `CSMA-ALL`, `plcstat` ignores `-p`). The all-links totals
+  hide a poor link behind a busy one. The page shows errors over the last 15
+  minutes and in total, and receive errors for each mains-cycle slot. The
+  samples are kept in memory only, an hour of them; a link's counters
+  restarting starts its history again. Prometheus gets each link's block totals
+  only (four series per remote adapter), enough for error rates and
+  throughput by link.
+- **The operator's label for an adapter is exported as `alias`, on
+  `plc_station_info` only.** On every series, relabelling an adapter would start
+  new series throughout. The dashboard joins it on, and falls back to the MAC
+  address for collectors that don't send it. Prometheus can't rewrite the past, so
+  there a new label applies from when it is saved.
 - **The link counters never fall.** They come from `plcstat -d … -s CSMA-ALL`,
   the local adapter's totals over its links, and the adapter computes those
   over its *current* links: when another adapter leaves the network, its
@@ -215,8 +252,10 @@ exporter with `# HELP`/`# TYPE` and proper label escaping.
   (`VS_LNK_STATS`) gives each tone-map interval's RX PHY rate in one byte,
   so on AV2 links it saturates at 255 Mbit/s. An early max/min "spread"
   metric built from it was dropped: with most links above 255 it showed a
-  flat 255 and a spread that wasn't real. The per-link TX/RX PHY rates come
-  from the topology reply, which uses two bytes and isn't affected. Parked
+  flat 255 and a spread that wasn't real. The Status page does
+  show each slot's rate, on hover, as "255 or more" when it saturates. The
+  per-link TX/RX PHY rates come from the topology reply, which uses two bytes and
+  isn't affected. Parked
   until a dependable source exists (see the [roadmap](roadmap.md)).
 
 ## 8. Views
@@ -257,6 +296,10 @@ Choices behind them:
   broadcast stations, so these are expected);
 - margin: how often carriers flip between live and dead;
 - day versus night by band;
+- mains-cycle slots: whether one slot carries less than the rest, by how much,
+  on which bands, how steadily, at what time of day, and whether the same slot
+  is weak on other links;
+- stale captures: captures identical to the one before;
 - with reverse captures, path loss (weak both ways) versus noise at one end
   (weak one way).
 
@@ -267,6 +310,28 @@ match.
 - **Reduced summary** for pairs with fewer than 12 captures (e.g. captured
   only by hand): notches, gaps and loading only, because switch-offs, margin
   and day/night need a time series.
+- **Slots are compared with the link's median slot,** capture by capture, so a
+  change that affects the whole link doesn't look like a slot problem, and one
+  or two weak slots don't move the reference. A slot counts as weak when it
+  typically carries less than 85% of the median slot *and* falls short of it
+  in at least three captures out of four; on real links the ordinary
+  unevenness is about 5–15%. The adapters don't report where in the mains
+  cycle a slot sits, so findings name the slot number and never claim a
+  position such as "at the voltage peak".
+- **Stale captures are flagged, not dropped.** Adapters renew a tone map only
+  while traffic flows, so an idle link returns the same map again and again.
+  A live link practically never repeats all six slots exactly (no repeats in
+  over 900 consecutive captures of two working links), so an exact repeat is
+  a safe sign. Dropping them would hide that the link was idle; leaving them
+  unmarked would make it look steady. A manual capture that repeats the last
+  one says so straight away.
+- **Per-slot figures stay out of Prometheus:** six more series per direction
+  per link, for detail that only makes sense next to the analysis.
+- **A changed label doesn't affect the analysis.** It might mean that an adapter
+  moved or only that someone preferred another word, so no measurements are left
+  out; the summary shows the label at the end of the day and says that it
+  changed. Findings store MAC addresses, not labels, so past summaries follow a
+  correction.
 - **Skipped when the decoder check fails.** Conclusions built on a mis-decode
   are worse than none.
 - **Wording stays at "consistent with".** Tone maps are a proxy; the analysis
@@ -340,7 +405,8 @@ adapters actually do.
 Scheduled captures are kept for a set time (default 24 h), each link has a
 capture cap (default 320: a day of 5-minute captures is about 288, so the cap
 leaves room for manual captures and an import's overlap before it bites), and
-a set number of daily analyses is kept (default 30). Long-term history belongs in Prometheus.
+a set number of daily analyses is kept (default 30). Long-term history belongs in
+Prometheus.
 
 **Retention runs as one batch**: at startup, every hour of uptime, straight
 after each daily analysis, and after an import. One log line per pass, and
@@ -367,10 +433,10 @@ possible with untrusted input, and in the container to hold as little
 privilege as possible.
 
 - **MAC validation.** Every MAC from a request or a file must be exactly six
-  colon-separated hex pairs before it reaches a path, a glob or a command
-  line. Commands only ever receive MACs of adapters currently on the network,
-  never ones taken from a file name. No shell is used anywhere: commands run as
-  argument lists.
+  colon-separated hex pairs before it reaches a path, a glob or a command line.
+  Commands only ever receive MACs of adapters currently on the network (or
+  listed in `PLC_ADAPTERS`), never ones taken from a file name. No shell is used
+  anywhere: commands run as argument lists.
 - **Paths.** Capture names must match the exact pattern; resolved paths must
   stay inside their directory.
 - **Changes need proof of origin.** Every POST needs the `X-PLN-Request: 1`
@@ -379,9 +445,9 @@ privilege as possible.
   With `PLC_UI_TOKEN` set, every POST also needs the token (constant-time
   comparison). Without it, the origin check only constrains browsers: any
   other client on the network can make changes, and the startup log warns
-  about that unless `PLC_BIND` is a loopback address. Reading stays open: the page has no login, by design, for a
-  tool on a home network; the README says to restrict the ports or add a
-  proxy where that isn't enough.
+  about that unless `PLC_BIND` is a loopback address. Reading stays open: the page
+  has no login, by design, for a tool on a home network; the README says to
+  restrict the ports or add a proxy where that isn't enough.
 - **Limits.** JSON bodies are capped at 64 KB; plot renders and zip builds are
   limited to two at a time; settings have upper bounds.
 - **The page** runs under a Content-Security-Policy that allows only its own
@@ -408,7 +474,8 @@ A bundle is one zip mirroring the data directory, with a manifest (format
 version, app version, export time, source host, counts, SHA-256 of every file,
 which settings had a starting value from the environment). The source's
 environment is included for reference only and never applied; anything that
-looks secret is left out.
+looks secret is left out. Format version 2 (pln-monitor 0.2.0) adds the labels'
+times: version 1 bundles still import, but 0.1.x refuses version 2.
 Prometheus history isn't included; Prometheus has its own snapshots.
 
 Import runs in four steps, the same from the UI and the command line:
@@ -421,7 +488,7 @@ Import runs in four steps, the same from the UI and the command line:
    staging folder; any failure refuses it whole and changes nothing.
 2. **Plan:** each item is new, identical (skipped) or conflicting.
 3. **Resolve:** the person chooses per conflict, or all at once.
-4. **Apply:** files move into place under the data lock, settings and names
+4. **Apply:** files move into place under the data lock, settings and labels
    are written atomically, and retention then runs, because imported data
    obeys the current retention settings.
 

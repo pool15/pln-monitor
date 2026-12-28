@@ -4,6 +4,7 @@
 <title>pln-monitor</title>
 <style>
 :root{--bg:#fff;--fg:#141414;--muted:#666;--line:#e2e2e5;--accent:#2a7de1;--warn:#c47f1a;--bad:#d1495b;--ok:#17a398;--card:#f6f7f9}
+html{color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#14151a;--fg:#e8e8ea;--muted:#9aa0aa;--line:#2a2d35;--accent:#5b9cf0;--warn:#e0a94a;--bad:#e5677a;--ok:#2fc2b3;--card:#1c1e25}}
 *{box-sizing:border-box}a{color:var(--accent)}body{margin:0;font:14px/1.5 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg)}
 header{border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:10}
@@ -65,6 +66,10 @@ code{background:var(--card);padding:1px 5px;border-radius:4px;font-size:12px}
 ul.findings{margin:6px 0 10px;padding:0;list-style:none}
 ul.findings li{padding:3px 0 3px 18px;position:relative;font-size:13.5px;max-width:900px}
 ul.findings li .dot{position:absolute;left:0;top:9px}
+table.reftab{max-width:860px;font-size:13.5px;margin:4px 0 14px}table.reftab th{cursor:default}
+ul.plain li{padding-left:0}
+table.slots{width:auto;font-size:12.5px;margin:4px 0 8px}table.slots td,table.slots th{padding:3px 9px;text-align:right}
+table.slots th:first-child,table.slots td:first-child{text-align:left}table.slots td.weak{color:var(--warn);font-weight:700}
 img.sumchart{max-width:100%;border:1px solid var(--line);border-radius:6px;background:#fff}
 @media(max-width:640px){#sum-overview thead{display:none}#sum-overview td{display:block;border:none;padding:3px 10px}
   #sum-overview tr{display:block;border-bottom:1px solid var(--line);padding:4px 0}#sum-overview td:first-child{white-space:normal!important;font-weight:600}}
@@ -95,19 +100,23 @@ th .arr{font-size:9px;margin-left:4px;color:var(--accent)}
 .toc{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin:0 0 6px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .toc-h{font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-size:11px;width:100%}
 .toc a{text-decoration:none}.toc a:hover{text-decoration:underline}
-.refbody h3{scroll-margin-top:70px}
+.refbody h3,#page-about h3{scroll-margin-top:70px}
 @media(min-width:960px){.refwrap{display:grid;grid-template-columns:180px 1fr;gap:28px}
   .toc{flex-direction:column;flex-wrap:nowrap;position:sticky;top:70px;align-self:start;border:none;background:none;padding:18px 0 0}
   .toc-h{width:auto}}
 ul.sources{max-width:860px;font-size:13.5px;padding-left:18px}ul.sources ul{padding-left:18px;margin:4px 0 10px}ul.sources li{margin:3px 0}
-dl.gloss{max-width:860px;font-size:13.5px;margin:0}dl.gloss dt{font-weight:600;margin-top:10px}dl.gloss dd{margin:2px 0 0 0;color:var(--fg)}
+dl.gloss{max-width:860px;font-size:13.5px;margin:0 0 14px}dl.gloss dt{font-weight:600;margin-top:10px}dl.gloss dd{margin:2px 0 0 0;color:var(--fg)}
 .stgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px}
 .stgrid .card{margin:0}.stgrid .card.wide{grid-column:1/-1}.stgrid .wide th{cursor:help}.stgrid h3{margin:0 0 6px;font-size:13px}
 .stgrid table{margin:0}.stgrid td{padding:6px 8px;border-bottom:1px solid var(--line)}
 .stgrid tr:last-child td{border-bottom:none}
 .stgrid td.k{width:42%;color:var(--muted);cursor:help}
 .stgrid td.k span{border-bottom:1px dotted var(--muted)}
-input.alias-in{width:200px}
+#adapters>tbody>tr>td:first-child{min-width:150px}#adapters .linkbtn{font-size:12.5px}
+.rename fieldset{border:0;padding:0;margin:10px 0 0}.rename legend{font-weight:700;margin-bottom:4px;padding:0}
+.rename label.opt{display:block;margin:5px 0;font-size:13.5px}.rename .when{margin:4px 0 4px 24px;font-size:13.5px}
+.rename .confirm{margin:4px 0 8px}.rename .linkbtn{font-size:inherit}#swap{margin:8px 0}
+.hist td{background:var(--hist,transparent)}.hist table{width:auto;margin:2px 0 8px}.hist .edit{margin:6px 0;font-size:13.5px}
 .imp-sum td,.imp-sum th{padding:4px 10px}.imp-sum{width:auto}
 .imp-conf td{vertical-align:middle}.imp-conf label{margin-right:10px;white-space:nowrap}
 pre.env{font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;overflow-x:auto;max-height:260px}
@@ -179,7 +188,7 @@ pre.env{font-size:12px;background:var(--bg);border:1px solid var(--line);border-
 <div class="controls">
   <label title="The adapter you view the network from: click one on the map, or choose here. Local is directly attached; a remote anchor is relayed over the powerline. Everything below follows the chosen pair."><span class="prompt">anchor</span>
     <select id="anchor"></select></label>
-  <label title="The far end of the link: click a link on the map, or choose here. The dot at the start of the bar below is the pair's health in the selected day's summary. Name adapters under Configure; what each view shows is explained under About."><span class="prompt">peer</span>
+  <label title="The far end of the link: click a link on the map, or choose here. The dot at the start of the bar below is the pair's health in the selected day's summary. Label adapters under Configure; what each view shows is explained under About."><span class="prompt">peer</span>
     <select id="peer"></select></label>
   <button class="prompt" id="capbtn" title="Take a fresh (manual) tone map of this pair now">capture</button>
   <span id="anchorhint"></span>
@@ -223,7 +232,9 @@ pre.env{font-size:12px;background:var(--bg);border:1px solid var(--line);border-
 <div id="sum-detail" class="card" hidden>
   <h3 id="sum-dtitle"></h3>
   <img class="sumchart" id="sum-chart" alt="24-hour waterfall for this pair">
+  <p class="caption" id="sum-label" style="margin:4px 0" hidden></p>
   <ul class="findings" id="sum-findings"></ul>
+  <div id="sum-slots" class="tablewrap" hidden></div>
 </div>
 <div id="sum-msg" class="muted" style="font-size:13px"></div>
 </div>
@@ -271,12 +282,12 @@ pre.env{font-size:12px;background:var(--bg);border:1px solid var(--line);border-
 </tr></thead><tbody></tbody></table></div>
 
 <h2>export and import</h2>
-<p class="hint">A <b>bundle</b> is one zip of your settings, adapter names, captures and daily analyses. Use it
+<p class="hint">A <b>bundle</b> is one zip of your settings, adapter labels, captures and daily analyses. Use it
 to move everything to another pln-monitor (for example into a new container) or as a backup. Long-term metrics
 live in Prometheus and aren't included.</p>
 <div class="panel">
   <span class="prompt" title="Download a bundle of this server's data.">export</span>
-  <label title="What to include: settings and adapter names (config), captures and daily analyses (data), or both.">include
+  <label title="What to include: settings and adapter labels (config), captures and daily analyses (data), or both.">include
     <select id="exp-scope"><option value="all">config and data</option><option value="config">config only</option><option value="data">data only</option></select></label>
   <a class="btn" id="exp-btn" href="api/export?scope=all" title="Build and download the bundle (may take a moment)">download bundle</a>
 </div>
@@ -297,12 +308,15 @@ live in Prometheus and aren't included.</p>
 <!-- ======================= CONFIGURE ======================= -->
 <section class="page" id="page-configure" hidden>
 <h2>adapters</h2>
-<p class="hint">Friendly names for your adapters, used throughout. Leave blank to show the MAC address.</p>
+<p class="hint">Give each adapter a label that tells you which one it is. Labels are used throughout; an adapter without one
+shows its MAC address. <a href="#about/labels">More about labels</a></p>
 <div class="tablewrap"><table id="adapters"><thead><tr>
-  <th title="A friendly name for this adapter.">alias</th>
+  <th title="What you call this adapter.">label</th>
   <th title="The adapter's MAC address.">MAC</th>
-  <th title="local = attached to this host; on network = seen in the current topology; captures only = known from stored captures but not seen now.">status</th>
+  <th title="local = attached to this host; on the network = seen in the current topology; not on the network = known from stored captures or an earlier sighting, but not seen now.">status</th>
+  <th></th>
 </tr></thead><tbody></tbody></table></div>
+<div id="swap" class="rename" hidden></div>
 
 <h2>settings</h2>
 <p class="hint">Changes apply immediately and are saved in the data directory. A value given in the
@@ -318,8 +332,8 @@ here takes precedence, and <i>reset</i> returns a setting to the environment's v
   that metric break at this point. Stored captures aren't touched.</p>
   <button class="primary" id="cfg-yes">Switch and save</button> <button id="cfg-no">Cancel</button>
 </div>
-<div class="panel"><button class="primary" id="cfg-save" disabled title="Save adapter names and settings">Save changes</button>
-  <button id="cfg-revert" disabled title="Discard unsaved changes">Revert</button> <span id="cfg-status"></span></div>
+<div class="panel"><button class="primary" id="cfg-save" disabled title="Save the settings">Save settings</button>
+  <button id="cfg-revert" disabled title="Discard unsaved settings">Revert</button> <span id="cfg-status"></span></div>
 <p class="subhint" id="tok-note" hidden>Changes on this server need its access token (<code>PLC_UI_TOKEN</code>). You're
 asked for it once; this browser then remembers it. <button class="sm" id="tok-forget" title="Remove the saved token from this browser">Forget token</button></p>
 
@@ -346,6 +360,19 @@ wiring has killed carriers that ought to work. It only ever <i>reads</i> from th
 <p class="intro">New to powerline or to the terms used here? See <a href="#reference">Reference</a> for the
 background, a <a href="#reference/glossary">glossary</a> and <a href="#reference/sources">sources</a>.</p>
 
+<h3>Where to start</h3>
+<p class="intro">If a link seems slow or unreliable, look at things in this order:</p>
+<dl class="gloss">
+<dt>1. The network map (View)</dt><dd>Which link is poor, and in which direction? The two directions of a link can
+differ a lot, because each depends on the noise at its own receiving end.</dd>
+<dt>2. The daily summary (View)</dt><dd>What is limiting it: missing carriers, a weak part of the mains cycle, little
+margin, or a difference by time of day.</dd>
+<dt>3. Link errors (Status)</dt><dd>Is data being damaged on the way right now, and does that change when you
+switch something off?</dd>
+<dt>4. Change one thing, then compare</dt><dd>See <a href="#reference/improving">Improving a link</a> for what to
+try. Use <b>compare with</b> on the spectrum to set before against after.</dd>
+</dl>
+
 <h3>Reading the graphs</h3>
 <img id="example" class="example" alt="example spectrum graph">
 <p class="caption">An example <b>spectrum</b>. Blue is the measured bit-loading. <b>Grey</b> bands are the
@@ -353,7 +380,7 @@ regulatory notches the active profile expects, labelled (amateur bands by name, 
 <b>CB</b>), with the lighter margin the firmware also blanks either side; <b>orange hatching</b> marks a notched
 band still loaded at 40% or more of its neighbours' level. <b>Red</b> bands are <b>channel gaps</b> &mdash;
 carriers that ought to work but don't, from noise or wiring. The <b>amber</b> zone above the dashed line is
-power-capped, and the dotted line marks the channel's usable <b>band edge</b>. A legend sits under every graph.</p>
+power-capped, and the dotted line marks the channel's usable <b>band edge</b>. A legend sits under the graph.</p>
 <p class="intro"><b>The views.</b> <b>spectrum</b> shows the newest capture as a line over two shaded bands: the
 <i>typical</i> range of bit-loading over the chosen span (10th&ndash;90th percentile) and the <i>full</i> range
 (min&ndash;max), so you can see at a glance where a link is steady and where it comes and goes. Set the span to
@@ -362,20 +389,73 @@ to draw an earlier capture over it, e.g. from before you moved an adapter. <b>wa
 the span as a heatmap over time, exposing interference that comes and goes &mdash; a charger, a dimmer, a
 neighbour's gear.</p>
 
-<h3>Daily summary</h3>
+<h3 id="about-summary">Daily summary</h3>
 <p class="intro">Once a day (and whenever you press <b>Run now</b>) pln-monitor analyses the last 24 hours of
-captures for each link and reports, in plain language: whether the expected notches are in place; persistent
-gaps the profile doesn't explain; <b>time-limited switch-offs</b> (EN 50561-1 adapters must also back off from
-broadcast stations they can receive; see <a href="#reference/notching">Reference</a>, so blocks inside shortwave broadcast bands that come and go with
-propagation are expected); how often carriers flip between live and dead (a marginal link flips a lot); and how
-loading differs by day and night. A pair with too few captures in the window (fewer than 12, e.g. one captured
-only by hand) gets a <b>reduced summary</b>: notches, gaps and band loading, without the findings that need a
-time series. Pick the day to read with the <b>date</b> chooser; older days can be downloaded or removed under
-<a href="#files">Files</a>. With <b>reverse-direction captures</b> on, it also compares both directions:
-a band weak both ways points to the wiring path, weak only one way to noise near the receiving adapter. It also
-reports which regulatory profile best matches the notches your firmware actually applies. Findings say
-&ldquo;consistent with&rdquo;, not &ldquo;caused by&rdquo;: a tone map is the receiver's decision, not a
-spectrum measurement.</p>
+captures for each link. A <span style="white-space:nowrap"><span class="dot info"></span>green</span> dot is for information, <span style="white-space:nowrap"><span class="dot note"></span>amber</span> is worth
+knowing about, and <span style="white-space:nowrap"><span class="dot warn"></span>red</span> means the link is likely to suffer. What the findings mean:</p>
+<dl class="gloss">
+<dt>Regulatory notches</dt><dd>Whether the bands the adapters should avoid are quiet. They normally are, and this
+isn't a fault: see <a href="#reference/notching">Regulatory notching</a>.</dd>
+<dt>Persistent gaps</dt><dd>Carriers that stayed dead without a regulatory reason. A few narrow ones matter
+little. Wide ones cost speed, and point to steady noise or to the wiring.</dd>
+<dt>Switch-offs and dead blocks</dt><dd>Carriers that work most of the time but dropped out for a while. Inside
+shortwave broadcast bands this is expected, because adapters must back off from stations they can receive.
+Elsewhere, compare the times with what was switched on in the house.</dd>
+<dt>Weak mains-cycle slot</dt><dd>One part of the mains cycle carries less than the rest, which is typical of a
+charger, dimmer or power supply. The finding says how much of the link's capacity it costs, whether the same slot
+is weak on other links, and when it is worst. The table under the findings gives how much each slot
+carries as a percentage of the link's middle (median) slot, by time of day. The middle slot is 100%, so about half
+the slots are normally above it, and differences of 10&ndash;15% are ordinary. See
+<a href="#reference/mains">Noise and the mains cycle</a>.</dd>
+<dt>Margin</dt><dd>How often carriers flip between live and dead. A stable link flips little. On a marginal one many
+carriers sit at the edge of working, so its speed swings and small changes in noise matter.</dd>
+<dt>Day and night</dt><dd>Bands that carry noticeably more or less at night: evening appliances, or distant
+radio stations that come in after dark.</dd>
+<dt>Path loss or noise near one adapter</dt><dd>Only with <b>reverse-direction captures</b> on, which compares both
+directions. A band weak both ways points to the wiring between the adapters; weak one way only, to noise near the
+receiving one.</dd>
+<dt>Stale captures</dt><dd>Captures identical to the one before. Adapters only renew a tone map while traffic
+crosses the link, so these repeat an old measurement. They don't show that the link was steady: send some traffic
+over it and capture again.</dd>
+</dl>
+<p class="intro">Findings say &ldquo;consistent with&rdquo;, not &ldquo;caused by&rdquo;: a tone map is the
+receiver's decision, not a measurement of the noise itself. A link with fewer than 12 captures in the window (for
+example one captured only by hand) gets a <b>reduced summary</b> of notches, gaps and band loading, because the
+rest needs a series over time. The summary also says which regulatory profile best matches the notches your
+firmware applies. Pick the day with the <b>date</b> chooser; older days can be downloaded or removed under
+<a href="#files">Files</a>.</p>
+
+<h3 id="about-errors">Link errors</h3>
+<p class="intro">The <b>Link errors</b> table on the <a href="#status">Status</a> page shows how much of the data on
+each of the local adapter's links arrived damaged and had to be sent again. The upper figure in each cell covers the
+last 15 minutes, and the lower one everything since the adapter last reset its counters. Tone maps show what a link
+<i>should</i> be able to carry; errors show how well that is working out.</p>
+<p class="intro"><b>What to look for.</b> Some errors are normal, and the adapters repair them unnoticed, so
+compare rather than judge a single figure: one link against another, the last 15 minutes against the total, and
+before against after a change. <b>Send errors</b> happen at the far adapter and <b>receive errors</b> at the local
+one, so noise is usually near the end that has them. The slot columns split receive errors over the mains cycle; a
+highlighted slot fails at least twice as often as the others together. A dash means too little traffic to judge.
+See <a href="#reference/errors">Errors and retransmission</a>.</p>
+
+<h3 id="about-labels">Adapter labels</h3>
+<p class="intro">A label is whatever helps you tell which adapter is meant: a room, a colour, "spare". Set it under
+<a href="#configure">Configure</a>. It's only a label: pln-monitor sees for itself which adapters are on the network, but
+it can't tell which socket one is plugged into, and doesn't guess that from the label.</p>
+<p class="intro">Each label has a time from which it applies, and past data shows the label its adapter had then: a
+summary goes by when it was made, and a graph's title by its newest capture. Menus, the map and the file lists show
+current labels. So when you change one, you choose:</p>
+<dl class="gloss">
+<dt>From a time onwards</dt><dd>Earlier data keeps the old label. If you label adapters by room and one moves, choose this
+and give the time it moved.</dd>
+<dt>Everything recorded so far as well</dt><dd>The new label replaces the old one everywhere. Choose this to correct a
+mistake, or if you simply prefer another word.</dd>
+</dl>
+<p class="intro">Two adapters can't have the same label at the same time, so use <b>Swap two labels</b> to exchange them.
+<b>Past labels</b>, shown once an adapter has had more than one, lets you correct a label or its time. Only the labels
+shown change, never the measurements.</p>
+<p class="intro">If you moved an adapter, that day's summary mixes captures from both sockets: it covers 24 hours, and
+a label doesn't say that anything moved. The next full day is right again. <b>Prometheus and Grafana</b> record the label
+at the time, so a change shows there only from when you save it, whichever you choose.</p>
 
 <h3>Regulatory profile</h3>
 <p class="intro">Adapters must stay quiet in bands used by radio services, and which bands depends on where they
@@ -388,7 +468,9 @@ profile best matches what your adapters actually do. It changes interpretation o
 <h3>Metrics</h3>
 <p class="intro">pln-monitor also exposes <b>Prometheus-compatible metrics</b> at
 <code id="metrics-addr">the /metrics endpoint</code>. Point Prometheus at it to build long-term history,
-rather than letting captures accumulate here.</p>
+rather than letting captures accumulate here. The figures named <code>plc_link_&hellip;</code> count data
+blocks for each link separately; the older <code>plc_tx_&hellip;</code> and <code>plc_rx_&hellip;</code> block counts
+add all links together, where a busy link can hide a poor one.</p>
 
 <h3>Built on</h3>
 <p class="intro"><a href="https://github.com/qca/open-plc-utils" target="_blank" rel="noopener">open-plc-utils</a>,
@@ -409,6 +491,9 @@ repository) and checks that decoding continuously: see the decoder check on the 
 <nav class="toc" aria-label="Reference contents">
   <div class="toc-h">Contents</div>
   <a href="#reference/basics">Powerline basics</a>
+  <a href="#reference/mains">Noise and the mains cycle</a>
+  <a href="#reference/errors">Errors and retransmission</a>
+  <a href="#reference/improving">Improving a link</a>
   <a href="#reference/notching">Regulatory notching</a>
   <a href="#reference/profiles">Profiles and bands</a>
   <a href="#reference/glossary">Glossary</a>
@@ -422,11 +507,72 @@ them at once. For each carrier the receiving adapter measures how clean the sign
 carrier can carry: none where noise or loss is too great, up to 10 or more on a clean, strong channel. That
 per-carrier choice is the <b>tone map</b>, and it differs by direction, because noise near each receiver
 differs. <b>More active carriers, and more bits per carrier, mean a healthier link.</b></p>
-<p class="intro">The tone map is held separately for several <b>slots</b> of the mains AC cycle, since appliance
-noise often rises and falls with it. The adapters turn the tone map into a <b>PHY rate</b> (the tx/rx figures);
+<p class="intro">The tone map is held separately for six <b>slots</b> that follow the mains cycle, since appliance
+noise often rises and falls with it (see <a href="#reference/mains">below</a>). The adapters turn the tone map into a <b>PHY rate</b> (the tx/rx figures);
 real throughput is typically well below it. Above 30 MHz the allowed transmit power is much lower, so carriers
 there carry fewer bits, and on long or lossy wiring they die away altogether: the top of what still works is the
 <b>band edge</b>.</p>
+
+<h3 id="ref-mains">Noise and the mains cycle</h3>
+<p class="intro">Mains voltage swings up and down 50 or 60 times a second, and much household noise follows it.
+Many power supplies and chargers draw their current in short bursts near the peaks of the voltage; a dimmer
+switches partway through every half-cycle. So the wiring can be noisy at one moment and quiet a few thousandths of
+a second later.</p>
+<p class="intro">The adapters cope by keeping a separate tone map for each of six <b>slots</b>, which together
+span half a mains cycle. Each slot therefore comes round twice per cycle: 100 times a second on 50 Hz mains, 120 on
+60 Hz. A burst of noise at one point in the cycle lowers one or two slots and leaves the others at full speed. (This
+is how HomePlug AV is described in published measurements; AV2 adapters also report six.) pln-monitor numbers the
+slots 0 to 5. The adapters don't say where in the cycle each one falls, so a slot number can be compared between
+links and over time, but it doesn't mean &ldquo;at the peak&rdquo; or &ldquo;at zero&rdquo;.</p>
+<table class="reftab"><tr><th>What you see</th><th>What it suggests</th></tr>
+<tr><td>All slots much the same</td><td>No strong noise tied to the mains cycle. If the link is still slow, look at the
+wiring or at constant noise.</td></tr>
+<tr><td>One or two slots weak across most of the spectrum</td><td>A device that acts at one point of the cycle: a charger,
+power supply, LED driver or dimmer.</td></tr>
+<tr><td>A slot weak in some bands only</td><td>The same kind of source, but one whose noise is stronger at certain frequencies.</td></tr>
+<tr><td>Weak at certain times of day</td><td>Something that is switched on then. The table by time of day narrows it down.</td></tr>
+<tr><td>Weak on one link only</td><td>The source is probably near that link's receiving adapter, or on the wiring to it.</td></tr>
+<tr><td>The same slot weak on every link into one adapter, but not on others</td><td>The source is probably near that adapter.</td></tr>
+<tr><td>The same slot weak nearly everywhere</td><td>One strong source, or several ordinary ones: many power supplies act at
+the same point of the cycle, so separate devices can weaken the same slot.</td></tr>
+</table>
+<p class="intro">With one slot at half strength and the rest unaffected, a link loses about a twelfth of its capacity
+(one sixth of the time, at half speed). So a weak slot is a good clue to a noise source, but rarely the whole reason a
+link is slow.</p>
+
+<h3 id="ref-errors">Errors and retransmission</h3>
+<p class="intro">Adapters send data in <b>physical blocks</b> of 512 bytes. The receiver checks each one, and only
+the damaged blocks are sent again. Data is rarely lost, but every repeat takes time, so errors show up as lower speed and
+longer, less even delays: stuttering video or lag in games rather than corrupt files.</p>
+<p class="intro">A tone map is a bet on how many bits each carrier can take. Loading more is faster but damages more
+blocks, so a working link normally has <i>some</i> errors, and the adapters renew the tone map when errors rise too
+far. That is why a poor link can show a modest error rate: the adapters have already slowed it down. Read the two
+figures together:</p>
+<table class="reftab"><tr><th>PHY rate</th><th>Errors</th><th>What it suggests</th></tr>
+<tr><td>steady</td><td>steady</td><td>Normal running, whatever the exact error figure.</td></tr>
+<tr><td>steady</td><td>rising</td><td>Noise that comes and goes faster than the adapters can adjust to.</td></tr>
+<tr><td>falling</td><td>steady</td><td>The adapters have adjusted to worse conditions by slowing down.</td></tr>
+<tr><td>falling</td><td>rising</td><td>Conditions are getting worse. Find out what has just been switched on.</td></tr>
+</table>
+<p class="intro">Error rates on a nearly idle link jump about, because a few blocks decide them. pln-monitor leaves
+out figures based on fewer than 200 blocks.</p>
+
+<h3 id="ref-improving">Improving a link</h3>
+<p class="intro">Change one thing at a time, and give it 15 minutes or more before comparing. Keep the amount of traffic on
+the link much the same throughout, because error rates can change with it.</p>
+<ul class="findings plain">
+<li><b>Plug the adapter straight into a wall socket.</b> Extension leads and, above all, surge-protected or filtered
+strips can weaken the signal.</li>
+<li><b>Move noisy devices away from it.</b> If the adapter has its own mains socket, that socket is often filtered, so
+chargers and power supplies do less harm plugged in there. Check the adapter's rating before plugging anything
+powerful into it.</li>
+<li><b>Find the culprit by unplugging.</b> Unplug suspects near the <i>receiving</i> end first. Unplug rather than
+switch off at the device: many chargers and power supplies still affect the wiring when idle.</li>
+<li><b>Try another socket.</b> Even one in the same room can be wired differently. Adapters on different circuits
+usually have a weaker link than those on the same one.</li>
+<li><b>Repeat the test.</b> Links drift by themselves. If the improvement goes away when the device goes back, and
+returns when it is unplugged again, you have found something real.</li>
+</ul>
 
 <h3 id="ref-notching">Regulatory notching</h3>
 <p class="intro">Powerline adapters must cut their transmit power in bands used by radio services, so they
@@ -450,10 +596,11 @@ bands is industry practice. Amateur band edges also differ between the three <b>
 <h3 id="ref-glossary">Glossary</h3>
 <dl class="gloss">
 <dt>aeronautical mobile (R)</dt><dd>HF radio for aircraft on national and international civil air routes ("R" = route), in bands from 2.85 to 22 MHz that EN 50561-1 protects. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Aeronautical_mobile_service" target="_blank" rel="noopener">Aeronautical mobile service</a></span></dd>
-<dt>amateur bands</dt><dd>Frequencies allocated to licensed radio amateurs (160m, 80m, 60m, 40m ...). All regulatory regimes protect them. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Amateur_radio_frequency_allocations" target="_blank" rel="noopener">Amateur radio frequency allocations</a></span></dd>
+<dt>amateur bands</dt><dd>Frequencies allocated to licensed radio amateurs (160m, 80m, 60m, 40m ...). Every profile here expects them notched: by regulation in the UK and EU, by industry practice in the US. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Amateur_radio_frequency_allocations" target="_blank" rel="noopener">Amateur radio frequency allocations</a></span></dd>
 <dt>anchor / peer</dt><dd>pln-monitor's terms for the two ends of a link: the <b>anchor</b> is the adapter whose view you read (it is asked for its tone map), the <b>peer</b> the far end. A capture of anchor → peer describes the anchor transmitting to the peer.</dd>
 <dt>band edge</dt><dd>The highest frequency still carrying bits in a capture: the top of the link's usable spectrum. Long or lossy wiring pulls it down.</dd>
 <dt>bit-loading, bits per carrier</dt><dd>How many bits each carrier carries per symbol, chosen by the receiver to suit the signal-to-noise ratio at that frequency: 0 (carrier off) up to 10 or 12 on a clean, strong channel. Each step up is a denser QAM constellation. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Quadrature_amplitude_modulation" target="_blank" rel="noopener">Quadrature amplitude modulation</a></span></dd>
+<dt>block, physical block (PB)</dt><dd>The unit adapters send and check: 512 bytes of data. A damaged block is sent again by itself. See <a href="#reference/errors">Errors and retransmission</a>.</dd>
 <dt>carrier</dt><dd>One of the ~2,690 narrow, evenly spaced frequencies (24.4 kHz apart) the adapters split the band into. Carrier n sits at (n + 74) / 40.96 MHz. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Orthogonal_frequency-division_multiplexing" target="_blank" rel="noopener">OFDM</a></span></dd>
 <dt>CB (citizens band)</dt><dd>Licence-free two-way radio around 27 MHz. The firmware notches 26.96–27.41 MHz; the UK FM CB channels just above are left alone. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Citizens_band_radio" target="_blank" rel="noopener">Citizens band radio</a></span></dd>
 <dt>CCo (central coordinator)</dt><dd>The adapter that manages the powerline network's timing and membership; the others are stations. Chosen automatically.</dd>
@@ -461,9 +608,11 @@ bands is industry practice. Amateur band edges also differ between the three <b>
 <dt>decoder check</dt><dd>pln-monitor's standing test that its tone-map reader numbers carriers correctly, by comparing it with an independent reader (int6ktone) below 30 MHz.</dd>
 <dt>dynamic broadcast exclusion</dt><dd>An EN 50561-1 rule: an adapter that can receive a shortwave broadcast station must stop using that frequency within seconds, and may use it again when the station goes. Shows up as time-limited switch-offs inside broadcast bands.</dd>
 <dt>EN 50561-1 / EN 50561-3</dt><dd>The European (and UK) standards for powerline adapters' radio emissions: part 1 covers 1.6–30 MHz (permanent notches, dynamic exclusion, power control), part 3 the band above 30 MHz.</dd>
+<dt>error rate (link errors)</dt><dd>The share of physical blocks that arrived damaged. Some are normal; look for changes and for differences between links.</dd>
 <dt>HomePlug AV2</dt><dd>The powerline networking standard these adapters (Qualcomm Atheros QCA7500 chipset) use: OFDM over the mains wiring, with many hundreds of Mbps of PHY rate on a good link. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/HomePlug" target="_blank" rel="noopener">HomePlug</a></span></dd>
-<dt>IEEE 1901</dt><dd>The IEEE broadband-over-powerline standard that HomePlug AV and AV2 are built on. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/IEEE_1901" target="_blank" rel="noopener">IEEE 1901</a></span></dd>
+<dt>IEEE 1901</dt><dd>The IEEE standard for broadband over power lines. One of its two physical layers is based on HomePlug AV. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/IEEE_1901" target="_blank" rel="noopener">IEEE 1901</a></span></dd>
 <dt>ITU region</dt><dd>The world is divided into three regions for radio allocations (1: Europe, Africa, Middle East; 2: the Americas; 3: Asia-Pacific). Amateur band edges differ between them, hence the per-region profiles. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/ITU_Region" target="_blank" rel="noopener">ITU Region</a></span></dd>
+<dt>margin</dt><dd>How far a link is from trouble. pln-monitor judges it by how many carriers flip between live and dead: the more that do, the less margin there is.</dd>
 <dt>notch</dt><dd>A band where the adapters must cut their transmit power so they don't interfere with a radio service (amateur, aeronautical, CB, ...). A reduction, not necessarily silence: a very strong link may still load a bit or two.</dd>
 <dt>notch margin</dt><dd>The extra width the firmware blanks either side of each notched band (about 0.1–0.15 MHz measured on these adapters), shown as the lighter grey shoulders.</dd>
 <dt>PHY rate (tx / rx)</dt><dd>The raw bit rate the two adapters have negotiated in each direction, from the tone maps. Real throughput is typically well below it, after protocol overhead and retransmissions. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Power-line_communication" target="_blank" rel="noopener">Power-line communication</a></span></dd>
@@ -472,7 +621,8 @@ bands is industry practice. Amateur band edges also differ between the three <b>
 <dt>reduced summary</dt><dd>A daily-summary result for a pair with fewer than 12 captures in the window: notches, gaps and band loading only.</dd>
 <dt>regulatory profile</dt><dd>pln-monitor's description of which bands a regime expects notched (regulatory/profiles.json). It changes how tone maps are interpreted, not what the adapters do.</dd>
 <dt>shortwave broadcast bands</dt><dd>The bands international broadcasters use, named by wavelength (49m ≈ 6 MHz, 19m ≈ 15 MHz ...). Lower bands carry further at night, higher ones by day. <span class=svc>More: <a href="https://en.wikipedia.org/wiki/Shortwave_bands" target="_blank" rel="noopener">Shortwave bands</a></span></dd>
-<dt>slot</dt><dd>A tone map holds separate bit-loading for several intervals of the mains AC cycle, because noise often varies over the cycle. pln-monitor stores all six and plots their mean.</dd>
+<dt>slot</dt><dd>One of the six parts of each half mains cycle that a tone map treats separately, because noise often varies over the cycle. Numbered 0&ndash;5, as in the capture files. The graphs show the mean of the six; the daily summary compares them. See <a href="#reference/mains">Noise and the mains cycle</a>.</dd>
+<dt>stale capture</dt><dd>A capture identical to the one before it in every carrier and slot. The adapters renew a tone map only while traffic crosses the link, so it repeats an earlier measurement.</dd>
 <dt>tone map</dt><dd>The per-carrier bit-loading table a receiver works out from what it hears, and the transmitter then uses. It differs by direction, and is what every graph here shows.</dd>
 <dt>typical / full range</dt><dd>On the spectrum view: the 10th–90th percentile and the min–max of each carrier's bit-loading over the chosen span.</dd>
 </dl>
@@ -485,7 +635,11 @@ official listings.</p>
  <li><a href="https://standards.iteh.ai/catalog/standards/clc/4e0023ef-9771-4e41-bddf-7c7319565ec2/en-50561-1-2013" target="_blank" rel="noopener">EN 50561-1</a> &mdash; in-home powerline apparatus, 1.6&ndash;30 MHz: permanent exclusions (Annex A, Table A.1), dynamic broadcast exclusion (6.2). The profile's band list relies on a reported summary of Table A.1: <a href="https://www.ban-plt.org.uk/DJ5IL/trojan-horse.php" target="_blank" rel="noopener">DJ5IL on FprEN 50561-1</a>.</li>
  <li><a href="https://knowledge.bsigroup.com/products/power-line-communication-apparatus-used-in-low-voltage-installations-radio-disturbance-characteristics-limits-and-methods-of-measurement-apparatus-operating-above-30-mhz" target="_blank" rel="noopener">EN 50561-3</a> &mdash; powerline apparatus above 30 MHz.</li>
  <li><a href="https://www.law.cornell.edu/cfr/text/47/15.615" target="_blank" rel="noopener">47 CFR §15.615</a> &mdash; FCC excluded bands (these apply to Access BPL in the US, not in-home adapters).</li>
- <li><a href="https://standards.ieee.org/ieee/1901/7598/" target="_blank" rel="noopener">IEEE 1901-2020</a> &mdash; broadband over power line (the basis of HomePlug AV/AV2); superseded by 1901-2026.</li>
+ <li><a href="https://standards.ieee.org/ieee/1901/7598/" target="_blank" rel="noopener">IEEE 1901-2020</a> &mdash; broadband over power lines; one of its physical layers is based on HomePlug AV.</li>
+</ul></li>
+<li><b>Slots, blocks and errors</b><ul>
+ <li><a href="https://infoscience.epfl.ch/record/211905/files/main_1.pdf?version=1" target="_blank" rel="noopener">Vlachou, Henri and Thiran, &ldquo;Electri-Fi Your Data&rdquo;</a> (ACM IMC 2015) &mdash; measurements of HomePlug AV links: the six slots over half a mains cycle, 512-byte blocks sent again individually, when tone maps are renewed, and how much the two directions differ.</li>
+ <li><a href="https://patents.google.com/patent/US7715425B2" target="_blank" rel="noopener">US patent 7,715,425</a> &mdash; why adapters keep separate tone maps for parts of the mains cycle, with dimmers and motors as examples.</li>
 </ul></li>
 <li><b>Spectrum allocations</b><ul>
  <li><a href="https://itu.int/en/ITU-R/terrestrial/fmd/Documents/fxm-ap27.pdf" target="_blank" rel="noopener">ITU Radio Regulations, Appendix 27</a> &mdash; the aeronautical mobile (R) HF bands.</li>
@@ -501,7 +655,7 @@ checks were verified against the adapters themselves; see <code>docs/</code> in 
 </main>
 
 <script>
-let anchor=null,peer=null,aliasMap={},ADAPTERS=[],LINKS=[],SETS=[],ANAS=[],SUM=null,sumDate=null,CFG=null;
+let ZONE='',anchor=null,peer=null,aliasMap={},ADAPTERS=[],LINKS=[],SETS=[],ANAS=[],SUM=null,sumDate=null,CFG=null;
 const $=id=>document.getElementById(id);
 const nm=mac=>aliasMap[mac]||mac;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -542,7 +696,7 @@ function showTab(){
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===t));
   if(t==='configure')loadSettings();
   if(t==='about'||t==='status')loadStatus();
-  const go=()=>{const el=sub&&$('ref-'+sub);if(el)el.scrollIntoView({block:'start'});else window.scrollTo(0,0);};
+  const go=()=>{const el=sub&&$((t==='about'?'about-':'ref-')+sub);if(el)el.scrollIntoView({block:'start'});else window.scrollTo(0,0);};
   if(t==='reference')loadProfileInfo().then(go,go);   // scroll once the profile tables have filled in
   else go();
   if(t==='files'){loadState();loadAnalyses();}
@@ -568,11 +722,11 @@ function markSort(id){document.querySelectorAll(`#${id} th[data-k]`).forEach(th=
 /* ---------- state (adapters, links, capture sets) ---------- */
 async function loadState(){
   const d=await (await fetch('api/state'+(anchor?'?anchor='+encodeURIComponent(anchor):''))).json();
-  anchor=d.anchor;LINKS=d.links||[];ADAPTERS=d.adapters||[];SETS=d.capture_sets||[];
+  anchor=d.anchor;LINKS=d.links||[];ADAPTERS=d.adapters||[];ZONE=d.zone||'';SETS=d.capture_sets||[];
   aliasMap={};ADAPTERS.forEach(a=>{if(a.alias)aliasMap[a.mac]=a.alias;});
   const as=$('anchor');as.innerHTML='';
   ADAPTERS.forEach(a=>{const o=document.createElement('option');o.value=a.mac;
-    o.textContent=(a.alias?`${a.alias} (${a.mac})`:a.mac)+(a.local?'  [local]':'');
+    o.textContent=(aliasMap[a.mac]?`${aliasMap[a.mac]} (${a.mac})`:a.mac)+(a.local?'  [local]':'');
     if(a.mac===anchor)o.selected=true;as.append(o);});
   $('anchorhint').textContent=d.remote_anchor?'remote anchor — viewing via powerline relay':'';
   $('ratehint').textContent=d.rates_stale?('tx/rx may be stale — adapter not responding'+
@@ -582,7 +736,7 @@ async function loadState(){
   fillPeers();renderStats();
   const au=d.auto||{};
   $('autohint').innerHTML=au.enabled
-    ? `Scheduled captures: the local adapter <code>${esc(nm(au.local||'?'))}</code> captures each discovered link every <b>${au.interval}s</b>${au.reverse?', in <b>both directions</b>':''} (tagged <b>auto</b>)${au.max_age_h?`, kept <b>${au.max_age_h}h</b> then removed`:''}${au.keep?`, at most <b>${au.keep}</b> per set`:''}. Captures you take from the View page are tagged <b>manual</b> and kept until you retire them. The standing policy is under <a href="#configure">Configure</a>; for long-term history, scrape the metrics endpoint with <b>Prometheus</b>.`
+    ? `Scheduled captures: the local adapter <code>${esc(nm(au.local||'?'))}</code> captures each discovered link every <b>${au.interval}s</b>${au.reverse?', in <b>both directions</b>':''} (tagged <b>auto</b>)${au.max_age_h?`, kept <b>${au.max_age_h}h</b> then removed`:''}${au.keep?`, at most <b>${au.keep}</b> per set`:''}. Captures you take from the View page are tagged <b>manual</b> and aren't removed by age. The standing policy is under <a href="#configure">Configure</a>; for long-term history, scrape the metrics endpoint with <b>Prometheus</b>.`
     : `Scheduled captures are <b>off</b> (on-demand only); turn them on under <a href="#configure">Configure</a>. Everything here is <b>manual</b>.`;
   renderSets();
 }
@@ -603,7 +757,7 @@ function fillPeers(){
   if(!LINKS.length){const o=document.createElement('option');o.textContent='(no other adapters)';ps.append(o);ps.disabled=true;return;}
   ps.disabled=false;
   LINKS.forEach(l=>{const o=document.createElement('option');o.value=l.mac;
-    o.textContent=l.alias?`${l.alias} (${l.mac})`:l.mac;
+    o.textContent=aliasMap[l.mac]?`${aliasMap[l.mac]} (${l.mac})`:l.mac;
     if(l.mac===peer)o.selected=true;ps.append(o);});
 }
 function renderStats(){
@@ -630,7 +784,7 @@ $('capbtn').onclick=async()=>{
   if(!peer)return;$('status').textContent='capturing…';$('capbtn').disabled=true;
   const d=await post('api/capture?'+q({anchor,peer}));
   $('capbtn').disabled=false;await loadState();
-  if(d.ok){loadCompare();draw();}else $('status').textContent='capture failed for this pair'+(d.error?`: ${d.error}`:'');
+  if(d.ok){loadCompare();draw(d.repeats?` · same as the capture of ${d.repeats}: the adapters haven't updated this tone map since (little traffic on the link?)`:'');}else $('status').textContent='capture failed for this pair'+(d.error?`: ${d.error}`:'');
 };
 
 /* ---------- network map ---------- */
@@ -638,7 +792,7 @@ let MAP=null,mapTimer=null;
 const SVGNS='http://www.w3.org/2000/svg';
 function sv(tag,attrs,parent){const e=document.createElementNS(SVGNS,tag);
   for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.append(e);return e;}
-function mapLabel(n){return n.alias||n.mac.slice(-5);}
+function mapLabel(n){return n.alias||aliasMap[n.mac]||n.mac.slice(-5);}
 function ago(s){return s==null?'':s<90?`${s}s ago`:s<5400?`${Math.round(s/60)} min ago`:s<172800?`${Math.round(s/3600)} h ago`:`${Math.round(s/86400)} days ago`;}
 const LVW={info:'OK',note:'Note',warn:'Warning'},LVR={info:1,note:2,warn:3};
 function pairWord(a,b){const ps=pairSum(a,b);if(!ps)return null;
@@ -749,13 +903,14 @@ async function loadCompare(){
       o.value=d.captures[i];o.textContent=d.labels[i];sel.append(o);}
     if([...sel.options].some(o=>o.value===keep))sel.value=keep;}catch(e){}
 }
-function draw(){
+function draw(note){          // also an event handler: only a string is a note
   if(!peer)return;
+  note=typeof note==='string'?note:'';
   const m=$('mode').value,span=$('span').value;
   store.set('mode',m);store.set('span',span);store.set('annot',$('annot').checked?'1':'0');
   setBusy(true);$('status').textContent=`rendering (${m})…`;
   const img=$('plot');
-  img.onload=()=>{setBusy(false);$('status').textContent=`${nm(anchor)} → ${nm(peer)} — ${m} · rendered ${new Date().toLocaleTimeString()}`;};
+  img.onload=()=>{setBusy(false);$('status').textContent=`${nm(anchor)} → ${nm(peer)} — ${m} · rendered ${new Date().toLocaleTimeString()}${note}`;};
   img.onerror=()=>{setBusy(false);$('status').textContent='no captures in the selected span';};
   img.src='plot.png?'+q({anchor,peer,mode:m,span,plain:$('annot').checked?0:1,compare:$('compare').value,t:Date.now()});
 }
@@ -798,12 +953,28 @@ function showPairSummary(){
     return;
   }
   $('sum-msg').textContent='';$('sum-detail').hidden=false;
-  $('sum-dtitle').textContent=`${nm(l.anchor)} → ${nm(l.peer)}${l.reduced?' (reduced summary)':''}`;
+  $('sum-dtitle').textContent=`${l.anchor_name||nm(l.anchor)} → ${l.peer_name||nm(l.peer)}${l.reduced?' (reduced summary)':''}`;
+  $('sum-label').textContent=l.label_note||'';$('sum-label').hidden=!l.label_note;
   $('sum-findings').innerHTML=l.findings.map(f=>`<li><span class="dot ${esc(f.level)}"></span>${esc(f.text)}</li>`).join('');
+  showSlots((l.stats||{}).slots);
   const img=$('sum-chart');
   if(l.chart){img.hidden=false;img.src='api/analysis/chart?'+q({date:SUM.date,name:l.chart,t:SUM.generated_at});}
   else img.hidden=true;
-  $('sum-dtitle').hidden=!!l.chart&&!l.reduced;   // the chart carries its own title
+}
+function showSlots(st){          // per-slot loading by time of day; absent in results from before 0.2.0
+  const box=$('sum-slots');box.innerHTML='';box.hidden=!(st&&Array.isArray(st.ratio));
+  if(box.hidden)return;
+  const weak=new Set((st.weak||[]).map(w=>Number(w.slot)));
+  const row=(label,r,n)=>`<tr><td>${esc(label)}</td>${r.map((x,i)=>
+    `<td class="num${weak.has(i)?' weak':''}">${Math.round(Number(x)*100)}%</td>`).join('')}<td class="num muted">${esc(String(n))}</td></tr>`;
+  const hh=h=>String(h).padStart(2,'0')+':00';
+  box.innerHTML='<p class="caption" style="margin:0 0 4px"><b>How much each mains-cycle slot carries, as a percentage of the '+
+    'link\'s middle (median) slot.</b> 100% is the middle slot, so about half are normally above it. Look for a slot well below '+
+    'the rest. <a href="#reference/mains">What this means</a></p>'+
+    '<table class="slots"><tr><th title="Rows are times of day; columns are the six slots of the mains cycle. Weak slots are highlighted.">slot</th>'+st.ratio.map((_,i)=>`<th>${i}</th>`).join('')+
+    '<th title="Captures in each row. Time blocks with fewer than 6 are left out.">captures</th></tr>'+
+    row('whole window',st.ratio,st.captures)+
+    (st.blocks||[]).map(b=>row(`${hh(b.from)}–${hh(b.to)}`,b.ratio||[],b.captures)).join('')+'</table>';
 }
 $('sumdate').onchange=e=>{sumDate=e.target.value;loadSummary();};
 $('sum-run').onclick=async()=>{await post('api/analysis/run');sumDate=null;loadSummary();};
@@ -896,16 +1067,164 @@ $('aret').onclick=async()=>{
 };
 
 /* ---------- configure ---------- */
+// what is open: one adapter's form or past labels {mac, what: 'label'|'past'}, or the swap form
+// {what: 'swap', a, b}. SAVED: the adapters just changed.
+let OPEN=null,SAVED=[];
 function renderAdapters(){
   const tb=document.querySelector('#adapters tbody');tb.innerHTML='';
-  if(!ADAPTERS.length)tb.innerHTML='<tr><td colspan=3 class=muted>no adapters seen yet</td></tr>';
+  if(!ADAPTERS.length)tb.innerHTML='<tr><td colspan=4 class=muted>no adapters seen yet</td></tr>';
+  const open=(a,w)=>!!OPEN&&OPEN.mac===a.mac&&OPEN.what===w;
   ADAPTERS.forEach(a=>{
-    const tr=document.createElement('tr');
-    tr.innerHTML=`<td><input class="alias-in" data-mac="${esc(a.mac)}" value="${esc(a.alias)}" placeholder="(no alias)" maxlength="60" title="A friendly name for ${esc(a.mac)}"></td>`+
-      `<td><code>${esc(a.mac)}</code></td><td class=muted>${a.local?'local':a.present?'on network':'captures only'}</td>`;
+    const tr=document.createElement('tr'),btn=(w,t)=>`<button class="linkbtn" data-open="${w}" aria-expanded="${open(a,w)}">${t}</button>`;
+    tr.innerHTML=`<td>${a.alias?`<b>${esc(a.alias)}</b>`:'<span class=muted>(no label)</span>'}`+
+      `${SAVED.includes(a.mac)?' <span class="okmsg">saved</span>':''}</td>`+
+      `<td><code>${esc(a.mac)}</code></td><td class=muted>${a.local?'local':a.present?'on the network':'not on the network'}</td>`+
+      `<td class=nw>${OPEN?(open(a,'past')?btn('past','Close'):''):   // one thing at a time
+        btn('label',a.alias?'Relabel':'Label')+((a.labels||[]).length>1?` · ${btn('past','Past labels')}`:'')}</td>`;
     tb.append(tr);
+    tr.querySelectorAll('[data-open]').forEach(b=>{b.onclick=()=>{const w=b.dataset.open;OPEN=open(a,w)?null:{mac:a.mac,what:w};renderAdapters();};});
+    if(open(a,'label')){const r=labelRow(a);tb.append(r);r.querySelector('input').focus();}
+    if(open(a,'past'))tb.append(pastRow(a));
   });
-  tb.querySelectorAll('input').forEach(el=>{el.oninput=refreshDirty;});
+  renderSwap();SAVED=[];
+}
+/* A date and time in the display zone. */
+const whenInput=(attrs,value='')=>`<input type="datetime-local" ${attrs} value="${esc(value)}"> <button type="button" class="linkbtn" data-now title="Fill in the current time">now</button>${ZONE?` <span class=muted>(${esc(ZONE)})</span>`:''}`;
+async function fillNow(inp){
+  try{inp.value=(await (await fetch('api/state')).json()).now_local||'';}catch(x){}}
+$('page-configure').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-now]');if(!b)return;
+  e.preventDefault();const inp=b.parentElement.querySelector('input[type=datetime-local]');
+  await fillNow(inp);inp.dispatchEvent(new Event('input'));
+});
+/* The one question a label change needs answered: from a time on, or for the past as well? */
+const scopeAsk=(all,plural)=>`<fieldset><legend>Use the new label${plural?'s':''} for</legend>`+
+  `<div class="opt"><label><input type="radio" name="scope" value="from"${all?'':' checked'}> data from</label> ${whenInput('class="t" aria-label="from when"')} onwards</div>`+
+  `<label class="opt"><input type="radio" name="scope" value="all"${all?' checked':''}> everything recorded so far as well</label></fieldset><div class="muted tell"></div>`;
+function wireScope(box,changed){
+  const t=box.querySelector('.t'),R=v=>box.querySelector(`input[name=scope][value=${v}]`);
+  fillNow(t);
+  t.oninput=()=>{R('from').checked=true;changed();};
+  box.querySelectorAll('input[name=scope]').forEach(x=>{x.onchange=changed;});
+  return {all:()=>R('all').checked,set:v=>{R(v?'all':'from').checked=true;},at:()=>t.value};
+}
+
+/* ---------- past labels and corrections ---------- */
+const labelText=n=>n||'(no label)',Qn=x=>`&ldquo;${esc(x)}&rdquo;`;
+const effectText=e=>{const c=e.captures,s=e.analyses,p=(n,w,ws)=>`${n} ${n===1?w:ws}`;
+  return c||s?`This changes the labels shown on ${p(c,'capture','captures')} and ${p(s,'daily summary','daily summaries')}. The measurements themselves don't change.`
+            :'No stored captures or summaries are affected.';};
+async function saveLabels(changes,preview){return post('api/labels',{changes,preview:!!preview});}
+async function labelsSaved(macs,keep){SAVED=macs;if(!keep)OPEN=null;await loadState();
+  if(OPEN&&OPEN.what==='past'&&((ADAPTERS.find(a=>a.mac===OPEN.mac)||{}).labels||[]).length<2)OPEN=null;
+  renderAdapters();loadStatus();loadSummary();}
+function pastRow(a){
+  const tr=document.createElement('tr'),td=document.createElement('td');tr.className='hist';td.colSpan=4;tr.append(td);
+  const h=a.labels,rows=h.map((e,i)=>({e,i,until:i+1<h.length?h[i+1].text:'now'})).reverse();
+  td.innerHTML='<table><tr><th>label</th><th>from</th><th>until</th><th></th></tr>'+rows.map(({e,i,until})=>
+    `<tr><td>${e.label?esc(e.label):'<i>(no label)</i>'}</td><td class=nw>${esc(e.text||'the start')}</td><td class=nw>${esc(until)}</td>`+
+    `<td class=nw><button class="linkbtn" data-ed="${i}">edit</button>${i?` · <button class="linkbtn" data-rm="${i}">remove</button>`:''}</td></tr>`).join('')+'</table><div class="edit"></div>';
+  const box=td.querySelector('.edit');
+  // the other half of a swap: the same two labels, exchanged at the same moment
+  const partner=i=>{if(!i||!h[i].label||!h[i-1].label)return null;
+    for(const o of ADAPTERS){if(o.mac===a.mac)continue;const g=o.labels||[],k=g.findIndex(x=>x.from===h[i].from);
+      if(k>0&&g[k].label===h[i-1].label&&g[k-1].label===h[i].label)return o;}return null;};
+  const both=(o,t)=>o?`<div class="muted" style="margin-top:4px">This was a swap with ${esc(nm(o.mac))} (<code>${esc(o.mac)}</code>), so ${t} both adapters.</div>`:'';
+  // two steps: show what the change relabels, then save it
+  const confirm=(change,html)=>{
+    box.innerHTML=html+'<div class="row" style="margin-top:6px"><button data-go>Continue</button> <button data-no>Cancel</button></div><div class="msg" aria-live="polite" style="margin-top:4px"></div>';
+    const msg=box.querySelector('.msg'),go=box.querySelector('[data-go]');let ready=null;
+    const fail=t=>{msg.innerHTML=`<span class=err>${esc(t||'not saved')}</span>`;};
+    box.querySelectorAll('input').forEach(el=>{el.oninput=()=>{ready=null;go.textContent='Continue';msg.textContent='';};});
+    box.querySelector('[data-no]').onclick=()=>{box.innerHTML='';};
+    const run=async()=>{
+      const c=change();if(typeof c==='string')return fail(c);
+      if(!ready){const r=await saveLabels(c,true);if(!r.ok)return fail(r.error);
+        ready=c;msg.textContent=effectText(r.effect);go.textContent='Save';return;}
+      const r=await saveLabels(ready);if(!r.ok){ready=null;go.textContent='Continue';return fail(r.error);}
+      await labelsSaved([a.mac],true);
+    };
+    go.onclick=run;return run;
+  };
+  td.querySelectorAll('[data-ed]').forEach(b=>{b.onclick=()=>{const i=+b.dataset.ed,e=h[i],o=partner(i);
+    confirm(()=>{const t=box.querySelector('.t');
+        if(t&&!t.value)return 'Give the date and time.';
+        const c=[{do:'edit',mac:a.mac,entry:e.from,label:box.querySelector('.n').value.trim(),at:t?t.value:undefined}];
+        if(o&&t.value!==e.local)c.push({do:'edit',mac:o.mac,entry:e.from,label:h[i-1].label,at:t.value});
+        return c;},
+      `<label>Label <input class="n" maxlength="60" placeholder="no label" value="${esc(e.label)}"></label>`+
+      (i?` <label>from ${whenInput('class="t"',e.local)}</label>`:'')+both(o,'a new time applies to'));
+    box.querySelector('input').focus();};});
+  td.querySelectorAll('[data-rm]').forEach(b=>{b.onclick=()=>{const i=+b.dataset.rm,e=h[i],o=partner(i);
+    confirm(()=>[a,...(o?[o]:[])].map(x=>({do:'remove',mac:x.mac,entry:e.from})),`<b>Remove ${Qn(labelText(e.label))} from ${esc(e.text)}?</b> Everything recorded from then ${i+1<h.length?`until ${esc(h[i+1].text)}`:'until now'} will show ${Qn(labelText(h[i-1].label))} instead.${both(o,'this changes')}`)();};});
+  return tr;
+}
+/* Give one adapter a label, or another one. Exchanging two is renderSwap's business. */
+function labelRow(a){
+  const tr=document.createElement('tr'),td=document.createElement('td');tr.className='rename';td.colSpan=4;tr.append(td);
+  const cur=a.alias,h=a.labels||[],same=(x,y)=>x.toLowerCase()===y.toLowerCase();
+  td.innerHTML=`<div class="confirm"><label><b>${cur?`Relabel ${Qn(cur)}`:'Label'}</b>&ensp;<input class="n" maxlength="60" value="${esc(cur)}" placeholder="no label" autocomplete="off"></label>`+
+    `<div class="q" hidden>${scopeAsk(!h.length)}</div><p class="taken" style="margin:10px 0 0" hidden></p>`+
+    '<div class="row" style="margin-top:10px"><button class="primary" data-save>Save</button> <button data-cancel>Cancel</button></div>'+
+    '<div class="msg err" aria-live="polite" style="margin-top:6px"></div></div>';
+  const $q=s=>td.querySelector(s),inp=$q('.n'),q=$q('.q'),taken=$q('.taken'),msg=$q('.msg'),val=()=>inp.value.trim();
+  const holder=to=>to&&ADAPTERS.find(o=>o.mac!==a.mac&&o.alias&&same(o.alias,to));
+  const usedBefore=to=>to&&ADAPTERS.some(o=>o.mac!==a.mac&&(o.labels||[]).some(e=>e.label&&same(e.label,to)));
+  let touched=false;
+  const show=()=>{const to=val(),o=holder(to),t=to?Qn(to):'its MAC address',was=cur?Qn(cur):'its MAC address';
+    msg.textContent='';q.hidden=to===cur||!!o;taken.hidden=!o;
+    if(o){taken.innerHTML=`${Qn(o.alias)} is another adapter's label (<code>${esc(o.mac)}</code>). `+(cur?'To exchange the two, <button type="button" class="linkbtn" data-swap>swap them</button>.':'Relabel that one first.');
+      const b=taken.querySelector('[data-swap]');if(b)b.onclick=()=>{OPEN={what:'swap',a:a.mac,b:o.mac};renderAdapters();};}
+    // a first label normally covers the past too, unless another adapter had it then
+    if(!touched&&!h.length)S.set(!usedBefore(to));
+    const past=[...new Set(h.slice(0,-1).map(e=>e.label).filter(x=>x&&x!==to))];
+    $q('.tell').innerHTML=S.all()?`Everything recorded by this adapter will show ${t}${past.length?`, including what shows ${past.map(Qn).join(', ')} now`:''}.`
+      :`Everything recorded before then will still show ${was}.`;};
+  const S=wireScope(td,()=>{touched=true;show();});
+  inp.oninput=show;
+  const close=()=>{OPEN=null;renderAdapters();};
+  $q('[data-cancel]').onclick=close;
+  inp.onkeydown=e=>{if(e.key==='Escape')close();if(e.key==='Enter')$q('[data-save]').click();};
+  $q('[data-save]').onclick=async()=>{
+    const to=val();
+    if(to===cur){if(cur)return close();msg.textContent='Type a label first.';return;}
+    if(holder(to)){msg.textContent=`“${to}” is still taken.`;return;}
+    if(!S.all()&&!S.at()){msg.textContent='Give the date and time.';return;}
+    const r=await saveLabels([{do:'set',mac:a.mac,label:to,...(S.all()?{}:{at:S.at()})}]);
+    if(!r.ok){msg.textContent=r.error||'not saved';return;}
+    await labelsSaved([a.mac]);
+  };
+  show();return tr;
+}
+/* Exchange two adapters' labels. */
+function renderSwap(){
+  const box=$('swap'),named=ADAPTERS.filter(a=>a.alias);box.hidden=named.length<2||(!!OPEN&&OPEN.what!=='swap');box.innerHTML='';if(box.hidden)return;
+  if(!OPEN||OPEN.what!=='swap'){
+    box.innerHTML='<button id="swap-open" title="Exchange the labels of two adapters">Swap two labels</button>';
+    $('swap-open').onclick=()=>{OPEN={what:'swap',a:named.length===2?named[0].mac:'',b:named.length===2?named[1].mac:''};renderAdapters();$('swap').querySelector('select').focus();};
+    return;}
+  const sel=(k,l)=>`<select data-s="${k}" aria-label="${l}"><option value="">choose…</option>`+named.map(a=>
+    `<option value="${esc(a.mac)}"${OPEN[k]===a.mac?' selected':''}>${esc(a.alias)} (${esc(a.mac)})</option>`).join('')+'</select>';
+  box.innerHTML=`<div class="confirm"><b>Swap</b> ${sel('a','first adapter')} <b>and</b> ${sel('b','second adapter')}`+scopeAsk(false,true)+
+    '<div class="row" style="margin-top:10px"><button class="primary" data-save>Swap</button> <button data-cancel>Cancel</button></div>'+
+    '<div class="msg err" aria-live="polite" style="margin-top:6px"></div></div>';
+  const msg=box.querySelector('.msg'),pick=()=>[OPEN.a,OPEN.b].map(m=>named.find(x=>x.mac===m));
+  const tell=()=>{const [a,b]=pick(),end=x=>`the adapter ending <code>${esc(x.mac.slice(-5))}</code>`;msg.textContent='';
+    box.querySelector('.tell').innerHTML=!a||!b||a===b?'':
+      `${end(a).replace('the','The')} will show ${Qn(b.alias)}, and ${end(b)} ${Qn(a.alias)}. `+
+      (S.all()?'That includes everything they have recorded so far.':'Everything recorded before then will still show the labels as they are now.');};
+  const S=wireScope(box,tell);tell();
+  box.querySelectorAll('select').forEach(el=>{el.onchange=()=>{OPEN[el.dataset.s]=el.value;tell();};});
+  box.querySelector('[data-cancel]').onclick=()=>{OPEN=null;renderAdapters();};
+  box.querySelector('[data-save]').onclick=async()=>{
+    const [a,b]=pick();
+    if(!a||!b||a===b){msg.textContent='Choose two different adapters.';return;}
+    if(!S.all()&&!S.at()){msg.textContent='Give the date and time.';return;}
+    const r=await saveLabels([[a.mac,b.alias],[b.mac,a.alias]].map(([mac,label])=>({do:'set',mac,label,...(S.all()?{}:{at:S.at()})})));
+    if(!r.ok){msg.textContent=r.error||'not saved';return;}
+    await labelsSaved([a.mac,b.mac]);
+  };
+  if(OPEN.a)box.scrollIntoView({block:'nearest'});
 }
 const RESETS=new Set();   // settings marked to return to their environment value / default on save
 function fbText(r){const v=r.fallback;return r.type==='bool'?(v?'on':'off'):(v===''?'off':String(v));}
@@ -935,13 +1254,9 @@ function dirtySettings(){
     const v=valOf(el);if(String(v)!==String(r.value))ch[r.key]=v;});
   return ch;
 }
-function dirtyAliases(){const ch={};
-  document.querySelectorAll('#adapters input[data-mac]').forEach(el=>{
-    const cur=aliasMap[el.dataset.mac]||'';if(el.value.trim()!==cur)ch[el.dataset.mac]=el.value.trim();});
-  return ch;}
-function refreshDirty(){const n=Object.keys(dirtySettings()).length+Object.keys(dirtyAliases()).length;
+function refreshDirty(){const n=Object.keys(dirtySettings()).length;
   $('cfg-save').disabled=!n;$('cfg-revert').disabled=!n;
-  $('cfg-status').innerHTML=n?`<span class=muted>${n} unsaved change${n>1?'s':''}</span>`:'';}
+  $('cfg-status').innerHTML=n?`<span class=muted>${n} unsaved setting${n>1?'s':''}</span>`:'';}
 function renderSettings(d,msg){
   if(d!==CFG)RESETS.clear();
   CFG=d;const tb=document.querySelector('#cfg tbody');tb.innerHTML='';
@@ -961,36 +1276,26 @@ function renderSettings(d,msg){
   refreshDirty();if(msg)$('cfg-status').innerHTML=msg;
 }
 async function loadSettings(){
-  await loadState();renderAdapters();
+  await loadState();if(!OPEN)renderAdapters();      // an open form keeps what was typed
   try{renderSettings(await (await fetch('api/settings')).json());}catch(e){}
 }
-async function saveAll(){
-  const al=dirtyAliases(),ch=dirtySettings();const msgs=[];
-  if(Object.keys(al).length){
-    const r=await post('api/aliases',al);
-    if(!r.ok){$('cfg-status').innerHTML='<span class=err>'+esc(r.error||'alias save failed')+'</span>';return;}
-    msgs.push(`${Object.keys(al).length} adapter name${Object.keys(al).length>1?'s':''}`);
-  }
-  let d=CFG;
-  if(Object.keys(ch).length){
-    const r=await post('api/settings',ch);
-    if(!r.ok){$('cfg-status').innerHTML='<span class=err>'+(r.errors||[r.error]).map(esc).join('<br>')+'</span>';$('cfg-confirm').hidden=true;
-      if(msgs.length){await loadState();renderAdapters();}return;}
-    d=r;msgs.push(`${Object.keys(ch).length} setting${Object.keys(ch).length>1?'s':''}`);
-  }
-  await loadState();renderAdapters();
-  renderSettings(d,`<span class=okmsg>saved ${msgs.join(' and ')} — applied now</span>`);
+async function saveSettings(){
+  const ch=dirtySettings(),n=Object.keys(ch).length;if(!n)return;
+  const r=await post('api/settings',ch);
+  if(!r.ok){$('cfg-status').innerHTML='<span class=err>'+(r.errors||[r.error]).map(esc).join('<br>')+'</span>';$('cfg-confirm').hidden=true;return;}
+  await loadState();if(!OPEN)renderAdapters();                             // the time zone may have changed
+  renderSettings(r,`<span class=okmsg>saved ${n} setting${n>1?'s':''} — applied now</span>`);
   loadStatus();
 }
 $('cfg-save').onclick=()=>{
   const ch=dirtySettings();
   if('reg_profile' in ch){const r=CFG.settings.find(s=>s.key==='reg_profile');
     $('cfg-newprof').textContent=ch.reg_profile===null?r.fallback:ch.reg_profile;$('cfg-confirm').hidden=false;return;}
-  saveAll();
+  saveSettings();
 };
-$('cfg-yes').onclick=saveAll;
+$('cfg-yes').onclick=saveSettings;
 $('cfg-no').onclick=()=>{$('cfg-confirm').hidden=true;};
-$('cfg-revert').onclick=()=>{RESETS.clear();renderAdapters();renderSettings(CFG);};
+$('cfg-revert').onclick=()=>{RESETS.clear();renderSettings(CFG);};
 
 /* ---------- about: profile ---------- */
 async function loadProfileInfo(){
@@ -1022,7 +1327,7 @@ const STATUS_GROUPS=[
   ['Host',[
     ['host','Host name and address of the machine running pln-monitor, and the web UI port.',
       s=>`${esc(s.host)}${s.ip?' ('+s.ip+')':''} :${s.web_port}`],
-    ['version','pln-monitor version and, if run from a git checkout, the commit.',s=>esc(s.version||'–')],
+    ['version','pln-monitor version, and the commit it was built or run from.',s=>esc(s.version||'–')],
     ['server time','The host\'s clock, shown in the configured time zone.',s=>s.server_time],
     ['time zone','The zone every time here is shown in, and that the daily analysis time and its day/night split use (set under Configure). Stored data and capture file names stay in UTC.',
       s=>{const z=s.time_zone||{};return esc(z.setting==='host'?`host (${z.name})`:(z.name||'UTC'));}],
@@ -1032,8 +1337,8 @@ const STATUS_GROUPS=[
   ]],
   ['Powerline network',[
     ['interface','The host network interface the HomePlug management messages go out on (PLC_IFACE). The local adapter must be reachable on it.',s=>esc(s.iface)],
-    ['adapters','Adapters currently discovered: the local one plus the stations in its topology.',s=>s.adapters],
-    ['poll age','Seconds since each background poll last completed: topology (PHY rates), link stats, tone maps. Large values mean a poll is stuck or failing.',
+    ['adapters','Adapters pln-monitor knows of: those on the network now, plus any others with stored captures.',s=>s.adapters],
+    ['poll age','Seconds since each background poll last completed: topology (PHY rates), linkstats (the all-links counters), tonemap (scheduled captures). Large values mean a poll is stuck or failing.',
       s=>Object.entries(s.poll_age||{}).map(([k,v])=>`${k} ${v}s`).join(' · ')||'–'],
   ]],
   ['Prometheus',[
@@ -1044,12 +1349,12 @@ const STATUS_GROUPS=[
     ['scrapes','How many times /metrics has been requested since the collector started.',s=>(s.prometheus||{}).scrapes??'–'],
   ]],
   ['Captures',[
-    ['cadence','How often link statistics are scraped, and how often tone maps are captured (spectral). "both directions" when reverse-direction captures are on.',
+    ['cadence','How often PHY rates and the all-links counters are read (scrape), and how often tone maps are captured (spectral). Each link\'s own statistics are read once a minute. "both directions" when reverse-direction captures are on.',
       s=>`scrape ${s.scrape_interval}s · spectral ${s.spectral_interval?s.spectral_interval+'s':'on-demand'}${s.reverse_captures?' · both directions':''}`],
     ['last auto-capture','Time since the last scheduled tone-map capture. More than about three capture intervals suggests captures are failing.',
       s=>s.last_auto_age!=null?fmtDur(s.last_auto_age)+' ago':'–'],
     ['captures stored','Number of stored capture files and the space they take (see Files).',s=>`${s.captures_total} (${hsize(s.captures_bytes)})`],
-    ['retention pass','Retention (scheduled captures past their age limit, links over their capture cap, daily analyses beyond the number kept) runs as one batch: at startup, then every hour of uptime, and straight after each daily analysis. Retiring from the Files tab is immediate.',
+    ['retention pass','Retention (scheduled captures past their age limit, links over their capture cap, daily analyses beyond the number kept) runs as one batch: at startup, then every hour of uptime, and straight after each daily analysis or import. Retiring from the Files tab is immediate.',
       s=>{const r=s.retention||{};return r.last_age!=null?`${fmtDur(r.last_age)} ago (removed ${r.last_removed??0})`+(r.next_in!=null?` · next in ${fmtDur(Math.max(0,r.next_in))}`:''):'–';}],
   ]],
   ['Checks and analysis',[
@@ -1057,7 +1362,7 @@ const STATUS_GROUPS=[
       s=>decoderCheck(s.decoder_check)],
     ['regulatory profile','Which bands are treated as regulatory notches rather than channel gaps (change under Configure).',
       s=>esc(s.reg_profile?s.reg_profile.key+' — '+s.reg_profile.name:'–')],
-    ['daily analysis','When the daily gap analysis runs (in the configured time zone), if scheduled, and the next run.',
+    ['daily analysis','When the daily analysis runs (in the configured time zone), if scheduled, and the next run.',
       s=>s.analysis_time?s.analysis_time+' '+esc((s.time_zone||{}).name||'')+((s.analysis_run||{}).next_scheduled?` · next ${s.analysis_run.next_scheduled}`:''):'off'],
     ['last analysis run','The most recent analysis run since the collector started: when, how it was started, how long it took and how many pairs it covered.',
       s=>{const a=s.analysis_run;if(!a)return 'analysis unavailable';if(a.running)return 'running now';
@@ -1080,11 +1385,36 @@ function wideTable(title,desc,head,rows){
 }
 function adaptersCard(s){
   return wideTable('Adapters','Every adapter pln-monitor knows of. Role, chipset and firmware come from the local adapter\'s topology, polled every scrape interval; adapters it can\'t see show only what captures tell us.',
-    [['adapter','Alias and MAC address.'],['role','CCO = central coordinator (manages the network), STA = station; local = attached to this host.'],
+    [['adapter','Label and MAC address.'],['role','CCO = central coordinator (manages the network), STA = station; local = attached to this host.'],
      ['chipset','The powerline chip.'],['firmware','Firmware version the adapter reports.'],['last seen','Time since the adapter last appeared in the topology.']],
     (s.adapter_info||[]).map(a=>`<tr><td><b>${esc(a.alias||'')}</b>${a.alias?'<div class=mac>':''}<code>${esc(a.mac)}</code>${a.alias?'</div>':''}</td>`+
       `<td>${esc(a.role||'–')}${a.location==='LOC'?' · local':''}</td><td>${esc(a.chipset||'–')}</td>`+
       `<td><code>${esc(a.firmware||'–')}</code></td><td>${a.last_seen_age!=null?fmtDur(a.last_seen_age)+' ago':'not seen since start'}</td></tr>`));
+}
+function linksCard(s){
+  const pct=e=>e&&e.err!=null?(e.err*100).toFixed(1)+'%':'–';
+  const HOT=' style="color:var(--warn);font-weight:700"';     // on the recent figure, or on the total if there isn't one
+  const cell=(r,t,hot)=>{const up=r&&r.err!=null;
+    return `<td class="num nw"><span${hot&&up?HOT:''}>${pct(r)}</span><div class=mac${hot&&!up?HOT:''}>${pct(t)}</div></td>`;};
+  // a slot stands out when it fails at least twice as often as the others together
+  const odd=v=>v.map((e,i)=>{if(!e||e.err==null)return false;
+    let n=0,f=0;v.forEach((o,j)=>{if(j!==i&&o&&o.err!=null){n+=o.pbs;f+=o.err*o.pbs;}});
+    return n>0&&e.err>=0.05&&e.err>=2*f/n;});
+  const none=[{},{},{},{},{},{}];
+  const win=Math.max(0,...(s.links||[]).map(l=>l.recent_s||0));
+  const note=`<p class="caption" style="margin:0 0 6px"><b>Upper figure:</b> ${win?`the last ${fmtDur(win)}`:'recent traffic (starts after a minute or two)'}. `+
+    '<b>Lower figure:</b> everything since the adapter last reset its counters. Errors are the percentage of data blocks that '+
+    'arrived damaged and were sent again; the slot columns split the receive errors over the mains cycle. &ldquo;&ndash;&rdquo; means '+
+    'too little traffic to judge.</p>';
+  return wideTable('Link errors <a href="#about/errors" style="font-weight:400;font-size:12px">what this means</a>','Physical blocks that arrived damaged and had to be sent again, for each of the local adapter\'s links. In each cell, the last 15 minutes (or since the collector started, if shorter) with the total since the adapter last reset its counters below it. A dash means too little traffic to judge.',
+    [['link with','The adapter at the other end.'],['sent','Data delivered to it.'],['send errors','Blocks sent to it that failed.'],
+     ['received','Data received from it.'],['receive errors','Blocks received from it that failed.'],
+     ...[0,1,2,3,4,5].map(i=>['slot '+i,`Receive errors in slot ${i} of the mains cycle. Highlighted when at least twice the rate of the other slots together. Hover over a cell for the slot's PHY rate.`])],
+    (s.links||[]).map(l=>{const r=l.recent||{},t=l.total,rs=r.slots||none,ts=t.slots;
+      const live=rs.length===6&&rs.every(e=>e.err!=null),hot=odd(live?rs:ts);
+      const size=(a,b)=>`<td class="num nw">${a?hsize(a.bytes):'–'}<div class=mac>${hsize(b.bytes)}</div></td>`;
+      return `<tr><td><b>${esc(l.alias||l.mac)}</b></td>`+size(r.tx,t.tx)+cell(r.tx,t.tx)+size(r.rx,t.rx)+cell(r.rx,t.rx)+
+        ts.map((e,i)=>cell(rs[i],e,hot[i]).replace('<td',`<td title="${l.rates[i]>=255?'255 Mbit/s or more':l.rates[i]+' Mbit/s'}"`)).join('')+'</tr>';})).replace('<div class=tablewrap>',note+'<div class=tablewrap>');
 }
 function commandsCard(s){
   return wideTable('Command health','How the open-plc-utils tools have fared since the collector started. A failing or timing-out tool explains stale poll ages and missing captures.',
@@ -1100,7 +1430,7 @@ async function loadStatus(){
     const s=await (await fetch('api/status')).json();
     $('srv').innerHTML=STATUS_GROUPS.map(([g,items])=>`<div class=card><h3>${g}</h3><table>`+
       items.map(([k,desc,fn])=>`<tr title="${esc(desc)}"><td class=k><span>${k}</span></td><td>${fn(s)}</td></tr>`).join('')+
-      '</table></div>').join('')+adaptersCard(s)+commandsCard(s);
+      '</table></div>').join('')+adaptersCard(s)+linksCard(s)+commandsCard(s);
     const ma=$('metrics-addr');if(ma&&s.metrics_port)ma.textContent=`${location.hostname}:${s.metrics_port}/metrics`;
     const dc=s.decoder_check||{},bd=$('b-dec');
     const dmap={ok:['ok','OK'],fail:['bad','FAIL'],error:['bad','ERROR'],pending:['','pending'],off:['','off']};
@@ -1144,8 +1474,8 @@ $('imp-check').onclick=async()=>{
   if(!r.ok){IMP=null;$('imp-status').innerHTML='<span class=err>Refused: '+esc(r.error||'check failed')+'</span>';return;}
   IMP=r.plan;IMP.choices={};$('imp-status').textContent='';renderPlan();
 };
-const KINDS={captures:'captures',analyses:'daily analyses',aliases:'adapter names',settings:'settings'};
-const KIND1={captures:'capture',analyses:'daily analysis',aliases:'adapter name',settings:'setting'};
+const KINDS={captures:'captures',analyses:'daily analyses',aliases:'adapter labels',settings:'settings'};
+const KIND1={captures:'capture',analyses:'daily analysis',aliases:'adapter label',settings:'setting'};
 function renderPlan(){
   const p=IMP,el=$('imp-plan');if(!p){el.hidden=true;return;}
   const src=p.source||{};let h=`<h3>Check passed: ${esc(src.host||'?')}, exported ${esc(src.exported_utc||'?')}</h3>`+
@@ -1200,7 +1530,7 @@ async function applyImport(){
   if(!r.ok){$('imp-astatus').innerHTML='<span class=err>'+esc(r.error||'apply failed')+'</span>';$('imp-apply').disabled=false;return;}
   const x=r.report,rt=x.retired||{};IMP=null;$('imp-plan').hidden=true;$('imp-file').value='';$('imp-check').disabled=true;
   $('imp-status').innerHTML=`<span class=okmsg>Imported: ${x.added} added, ${x.replaced} replaced, ${x.kept} kept as they were, `+
-    `${x.identical} identical skipped.</span>`+((rt.captures_age||rt.captures_cap||rt.analyses)?
+    `${x.identical} identical skipped.</span>${(x.notes||[]).map(n=>' '+esc(n)).join('')}`+((rt.captures_age||rt.captures_cap||rt.analyses)?
     ` Retention then removed ${rt.captures_age+rt.captures_cap} capture(s) and ${rt.analyses} analysis day(s).`:'');
   loadState();loadAnalyses();loadStatus();
 }

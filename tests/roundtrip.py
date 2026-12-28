@@ -248,13 +248,14 @@ r = subprocess.run(cli + ["import", os.path.join(T, "b-export.zip")], env=env, c
                    stdin=subprocess.DEVNULL)
 check("CLI import into an empty dir (no conflicts) works without a terminal", r.returncode == 0, r.stdout + r.stderr)
 print(r.stdout)
-open(os.path.join(DC, "aliases.json"), "w").write(json.dumps({PEER: "other"}))
+open(os.path.join(DC, "labels.json"), "w").write(json.dumps({PEER: [{"from": None, "label": "other"}]}))
 r = subprocess.run(cli + ["import", os.path.join(T, "b-export.zip")], env=env, capture_output=True, text=True,
                    stdin=subprocess.DEVNULL)
 check("CLI with conflicts and no terminal exits 2", r.returncode == 2 and "--on-conflict" in r.stderr, r.stderr)
 r = subprocess.run(cli + ["import", os.path.join(T, "b-export.zip"), "--on-conflict", "existing"], env=env,
                    capture_output=True, text=True)
-check("CLI --on-conflict existing", r.returncode == 0 and json.load(open(os.path.join(DC, "aliases.json")))[PEER] == "other",
+check("CLI --on-conflict existing", r.returncode == 0
+      and json.load(open(os.path.join(DC, "labels.json")))[PEER][-1]["label"] == "other",
       r.stdout + r.stderr)
 r = subprocess.run(cli + ["export", "--scope", "data", "-o", os.path.join(T, "c-data.zip")], env=env,
                    capture_output=True, text=True)

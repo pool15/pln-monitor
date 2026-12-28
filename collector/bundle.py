@@ -4,11 +4,12 @@
 A bundle is one zip mirroring the data directory, for moving the config and the
 dataset between hosts (e.g. into the container's volume) and for backups:
 
-    manifest.json               format, version, git commit, export time (UTC),
+    manifest.json               format version, app version, export time (UTC),
                                 source host, counts, SHA-256 + size per file,
                                 settings whose starting value came from the environment
     config/settings.json        Configure-page settings
-    config/aliases.json         adapter aliases
+    config/aliases.json         adapter labels, current only
+    config/labels.json          adapter labels and since when (version 2)
     config/environment.txt      the PLC_* values in force at export: reference only,
                                 never applied; *_TOKEN / secrets left out
     data/captures/*.csv         tone-map captures
@@ -23,7 +24,7 @@ Import runs in four steps, the same from the UI and the command line:
   2. plan    each item is new, identical (skipped) or a conflict
   3. resolve the caller chooses, per conflict, the imported or the existing copy
   4. apply   chosen files move into place under the data lock, settings and
-             aliases are written atomically and applied, then the retention rules
+             labels are written atomically and applied, then the retention rules
              run (imported data obeys the current retention settings).
 
 Command line (works without the service running; uses PLC_DATA_DIR):
@@ -54,7 +55,7 @@ import time
 import zipfile
 
 FORMAT = "pln-monitor-bundle"
-VERSION = 1
+VERSION = 2                     # 2 (pln-monitor 0.2.0) adds config/labels.json
 SCOPES = ("config", "data", "all")
 
 # Limits (import). The upload limit itself is PLC_IMPORT_MAX_MB (UI only).
@@ -72,6 +73,7 @@ CHART_RE = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\.png"
 _RULES = [
     (re.compile(r"config/settings\.json"), "settings", 1024 ** 2),
     (re.compile(r"config/aliases\.json"), "aliases", 1024 ** 2),
+    (re.compile(r"config/labels\.json"), "labels", 8 * 1024 ** 2),
     (re.compile(r"config/environment\.txt"), "environment", 64 * 1024),
     (re.compile(r"data/captures/([0-9A-F]{12}_[0-9A-F]{12}-\d{8}T\d{6}Z-(?:auto|manual)\.csv)"),
      "capture", 4 * 1024 ** 2),
@@ -159,6 +161,8 @@ def _export_members(scope: str) -> list[tuple[str, str | bytes]]:
                     json.dumps(_be.saved_settings(), indent=2, sort_keys=True).encode()))
         out.append(("config/aliases.json",
                     json.dumps(_be.load_aliases(), indent=2, sort_keys=True).encode()))
+        out.append(("config/labels.json",
+                    json.dumps(_be.load_labels(), indent=2, sort_keys=True).encode()))
         out.append(("config/environment.txt", _environment_text().encode()))
     if scope in ("data", "all"):
         for f in sorted(glob.glob(os.path.join(_be.CAPTURE_DIR, "*.csv"))):
@@ -397,7 +401,7 @@ def _check_aliases(data: bytes) -> dict:
     except (ValueError, UnicodeDecodeError):
         raise BundleError("config/aliases.json: not valid JSON") from None
     if not isinstance(obj, dict) or len(obj) > 10000:
-        raise BundleError("config/aliases.json: expected an object of MAC -> alias")
+        raise BundleError("config/aliases.json: expected an object of MAC -> label")
     out = {}
     for k, v in obj.items():
         mac = _be.valid_mac(k)
@@ -405,6 +409,39 @@ def _check_aliases(data: bytes) -> dict:
             raise BundleError(f"config/aliases.json: bad entry {str(k)[:40]!r}")
         out[mac] = v
     return out
+
+
+def _check_labels(data: bytes) -> dict:
+    try:
+        obj = json.loads(data)
+    except (ValueError, UnicodeDecodeError):
+        raise BundleError("config/labels.json: not valid JSON") from None
+    if not isinstance(obj, dict) or len(obj) > 10000:
+        raise BundleError("config/labels.json: expected an object of MAC -> labels")
+    out = {}
+    for k, v in obj.items():
+        mac = _be.valid_mac(k)
+        try:
+            if not mac:
+                raise ValueError("not a MAC address")
+            out[mac] = _be.labels.check(v, _be.clean_alias)
+        except (ValueError, TypeError) as e:
+            raise BundleError(f"config/labels.json: {str(k)[:40]!r}: {e}") from None
+    return out
+
+
+def _labels_text(entries: list) -> str:
+    """One adapter's labels in a line, for a conflict."""
+    names = [e["label"] or "no label" for e in entries]
+    if len(entries) == 1:
+        return names[0]
+    since = _be.fmt_time(_be.labels.parse_time(entries[-1]["from"]))
+    return f"{names[-1]} since {since} (before that: {', '.join(names[-2::-1][:3])}{' …' if len(names) > 4 else ''})"
+
+
+def _same_labels(cur: list, new: list, man: dict) -> bool:
+    """A version 1 bundle has no times, so there the current label alone is compared."""
+    return cur == new or (man.get("version") == 1 and cur[-1]["label"] == new[-1]["label"])
 
 
 def _new_stage() -> tuple[str, str]:
@@ -469,12 +506,12 @@ def check(zip_path: str, scope: str = "all", sid: str | None = None, stage: str 
             entries = _check_zip_entries(z)
             man = _check_manifest(_read_member(z, "manifest.json", MANIFEST_MAX), set(entries))
             files_dir = os.path.join(stage, "files")
-            settings, aliases, environment, warnings = None, None, "", []
+            settings, aliases, hist, environment, warnings = None, None, None, "", []
             analysis_dates = {m.group(1) for n, (k, _s, m) in entries.items() if k == "analysis"}
             for name, (kind, size, m) in entries.items():
                 if kind == "manifest":
                     continue
-                if kind in ("settings", "aliases", "environment") and scope == "data":
+                if kind in ("settings", "aliases", "labels", "environment") and scope == "data":
                     continue
                 if kind in ("capture", "analysis", "chart") and scope == "config":
                     continue
@@ -487,6 +524,9 @@ def check(zip_path: str, scope: str = "all", sid: str | None = None, stage: str 
                     continue
                 if kind == "aliases":
                     aliases = _check_aliases(data)
+                    continue
+                if kind == "labels":
+                    hist = _check_labels(data)
                     continue
                 if kind == "environment":
                     try:
@@ -509,7 +549,9 @@ def check(zip_path: str, scope: str = "all", sid: str | None = None, stage: str 
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 with open(dest, "xb") as fh:       # never through an existing file or link
                     fh.write(data)
-        plan = _plan(sid, man, scope, settings, aliases, environment, warnings, files_dir)
+        if hist is None and aliases is not None:      # version 1: current labels only
+            hist = {m: [{"from": None, "label": a}] for m, a in aliases.items() if a}
+        plan = _plan(sid, man, scope, settings, hist, environment, warnings, files_dir)
         with open(os.path.join(stage, "plan.json"), "w", encoding="utf-8") as fh:
             json.dump(plan, fh)
         return plan
@@ -529,7 +571,7 @@ def _day_digest(directory: str, date: str) -> dict[str, str] | None:
     return out
 
 
-def _plan(sid, man, scope, settings, aliases, environment, warnings, files_dir) -> dict:
+def _plan(sid, man, scope, settings, hist, environment, warnings, files_dir) -> dict:
     items: list[dict] = []
     counts = {k: {"new": 0, "identical": 0, "conflict": 0}
               for k in ("captures", "analyses", "aliases", "settings")}
@@ -569,15 +611,16 @@ def _plan(sid, man, scope, settings, aliases, environment, warnings, files_dir) 
             add("analyses", f"analysis:{date}", "conflict", name=date,
                 existing=f"{len(cur) - 1} chart(s)", imported=f"{len(_day_digest(adir_new, date)) - 1} chart(s)")
             new_dates.append(date)
-    if aliases is not None:
-        cur_aliases = _be.load_aliases()
-        for mac, alias in sorted(aliases.items()):
-            if mac not in cur_aliases:
+    if hist is not None:
+        cur = _be.load_labels()
+        for mac, es in sorted(hist.items()):
+            if mac not in cur:
                 add("aliases", f"alias:{mac}", "new")
-            elif cur_aliases[mac] == alias:
+            elif _same_labels(cur[mac], es, man):
                 add("aliases", f"alias:{mac}", "identical")
             else:
-                add("aliases", f"alias:{mac}", "conflict", name=mac, existing=cur_aliases[mac], imported=alias)
+                add("aliases", f"alias:{mac}", "conflict", name=mac, existing=_labels_text(cur[mac]),
+                    imported=_labels_text(es))
     env_overrides = []   # imported values that will take over from an environment-given starting value
     if settings is not None:
         saved = _be.saved_settings()
@@ -603,7 +646,7 @@ def _plan(sid, man, scope, settings, aliases, environment, warnings, files_dir) 
             "counts": counts, "conflicts": items, "env_overrides": env_overrides,
             "retire": _retire_preview(new_captures, new_dates),
             "environment": environment, "warnings": warnings,
-            "settings": settings, "aliases": aliases}
+            "settings": settings, "labels": hist}
 
 
 def _retire_preview(new_captures: list[str], new_dates: list[str]) -> dict:
@@ -643,7 +686,7 @@ def load_plan(sid: str) -> dict:
 
 def public_plan(plan: dict) -> dict:
     """The plan as shown to a person (no internal copies of the config values)."""
-    return {k: v for k, v in plan.items() if k not in ("settings", "aliases")}
+    return {k: v for k, v in plan.items() if k not in ("settings", "labels")}
 
 
 # ----- import: apply ------------------------------------------------------------------
@@ -723,22 +766,30 @@ def apply(sid: str, choices: dict | None = None, default: str | None = None, via
                         os.replace(os.path.join(src_dir, date), ddir)
                     os.replace(f, dest)
                     rep["replaced" if exists else "added"] += 1
-            # aliases
-            if plan.get("aliases") is not None:
-                cur = _be.load_aliases()
+            # labels
+            if plan.get("labels") is not None:
+                cur = _be.load_labels()
                 changes = {}
-                for mac, alias in plan["aliases"].items():
+                for mac, es in plan["labels"].items():
                     iid = f"alias:{mac}"
                     exists = mac in cur
                     if exists and iid not in take:
                         rep["identical"] += 1
                     elif wanted(iid, exists):
-                        changes[mac] = alias
+                        # an import can't give two adapters one label at once
+                        if len(_be.labels.clashes({**cur, **changes, mac: es})) > \
+                                len(_be.labels.clashes({**cur, **changes})):
+                            rep["kept"] += 1
+                            rep.setdefault("notes", []).append(
+                                f"The label of {mac} ({_labels_text(es)}) wasn't imported: another adapter "
+                                "here has that label for the same time.")
+                            continue
+                        changes[mac] = es
                         rep["replaced" if exists else "added"] += 1
                     else:
                         rep["kept"] += 1
                 if changes:
-                    _be.save_aliases(changes)
+                    _be._store_labels({**cur, **changes})
             # settings
             if plan.get("settings") is not None:
                 saved = _be.saved_settings()
@@ -841,7 +892,7 @@ def _ask_conflicts(plan: dict) -> dict:
             choices[c["id"]] = every
             continue
         what = c.get("link", "")
-        one = {"captures": "capture", "analyses": "daily analysis", "aliases": "adapter name",
+        one = {"captures": "capture", "analyses": "daily analysis", "aliases": "adapter label",
                "settings": "setting"}.get(c["kind"], c["kind"])
         print(f"\nConflict: {one} {c['name']}" + (f" ({what})" if what else ""))
         print(f"  existing: {c['existing']}\n  imported: {c['imported']}")
@@ -890,7 +941,7 @@ def main(argv=None) -> int:
             man = export(out, args.scope)
             c = man["counts"]
             print(f"Wrote {out}: {c['captures']} captures, {c['analyses']} analyses, "
-                  f"{c['aliases']} aliases, {c['settings']} saved settings")
+                  f"{c['aliases']} labels, {c['settings']} saved settings")
             return 0
         cleanup()
         plan = check(args.file, args.scope)
@@ -916,9 +967,11 @@ def main(argv=None) -> int:
         r = rep["retired"]
         print(f"Imported: {rep['added']} added, {rep['replaced']} replaced, {rep['kept']} kept existing, "
               f"{rep['identical']} identical skipped.")
+        for n in rep.get("notes", []):
+            print("  " + n)
         print(f"Retention then removed {r['captures_age']} scheduled capture(s) past the age limit, "
               f"{r['captures_cap']} over the per-link cap, {r['analyses']} analysis day(s).")
-        if plan.get("settings") or plan.get("aliases"):
+        if plan.get("settings"):          # labels are read from their file each time
             print("If the service is running, restart it to load imported settings.")
         if plan.get("environment"):
             print("The source's environment (reference only) is in the bundle at config/environment.txt.")

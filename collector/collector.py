@@ -2,8 +2,9 @@
 """pln-monitor collector: poll QCA7500 adapters, serve Prometheus /metrics.
 
 Stdlib only (no prometheus_client). A background poller shells out to (patched)
-open-plc-utils on two cadences and caches metric samples; the HTTP handler serves
-the cache and never blocks on a device.
+open-plc-utils on three cadences (PHY rates and all-links counters; each link's own
+statistics; tone maps) and caches metric samples; the /metrics handler serves the
+cache and never blocks on a device.
 
 Commands (open-plc-utils). Omitting the device address auto-targets the LOCAL
 adapter over the raw interface -- see the header comments in plcstat.c / plctone.c
@@ -12,7 +13,9 @@ automatically address the local device"). So:
 
   topology  : plcstat -i IFACE -t                     (Topology2 / VS_SW_VER)
   linkstats : plcstat -i IFACE -d tx -s CSMA-ALL       (VS_LNK_STATS; and -d rx)
+  per link  : plcstat -i IFACE -d both -s CSMA-PEER -p PEER   (one remote adapter)
   tonemap   : plctone -i IFACE LOCAL PEER              (patched AV2 tone map)
+  check     : int6ktone -i IFACE PEER LOCAL            (decoder cross-check)
 
 Requires raw layer-2 access to the interface: run as root or with CAP_NET_RAW.
 The docker-compose grants NET_RAW; a bare-metal run needs sudo. Without it the
@@ -34,10 +37,11 @@ Deployment config, environment only (all optional except PLC_IFACE):
   PLC_IMPORT_MAX_MB     largest bundle the UI accepts (MB)   [512]
   PLC_PRIVATE_FILES     1: files written owner-only (umask 077); 0: the process
                         umask                                [1 in a container, else 0]
+  PLC_REG_PROFILES_FILE the regulatory profiles to load      [regulatory/profiles.json]
 
 Runtime settings (SETTINGS_SPEC below): edited in the web UI's Configure page,
-saved to DATA_DIR/settings.json and applied live. Setting one in the environment
-pins it and locks it in the UI: PLC_TIME_ZONE, PLC_REG_PROFILE, PLC_SPECTRAL_INTERVAL,
+saved to DATA_DIR/settings.json and applied live. One given in the environment is a
+starting value, used until a value is saved in the UI: PLC_TIME_ZONE, PLC_REG_PROFILE, PLC_SPECTRAL_INTERVAL,
 PLC_REVERSE_CAPTURES, PLC_CAPTURE_MAX_AGE_H, PLC_CAPTURE_KEEP,
 PLC_ANALYSIS_TIME, PLC_ANALYSIS_KEEP, PLC_XCHECK_INTERVAL.
 
@@ -92,6 +96,7 @@ from statistics import mean
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import linkstats_parse  # noqa: E402
+import labels           # noqa: E402
 import plctone_parse    # noqa: E402
 import topology_parse   # noqa: E402
 import regprofile       # noqa: E402
@@ -140,15 +145,16 @@ _priv = os.environ.get("PLC_PRIVATE_FILES", "").strip().lower()
 PRIVATE_FILES = IN_CONTAINER if _priv == "" else _priv in ("1", "true", "yes", "on")
 CAPTURE_DIR = os.path.join(DATA_DIR, "captures")
 ALIAS_FILE = os.path.join(DATA_DIR, "aliases.json")
+LABELS_FILE = os.path.join(DATA_DIR, "labels.json")
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
 COUNTERS_FILE = os.path.join(DATA_DIR, "counter-offsets.json")
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _WEB_DIR = os.path.join(_ROOT, "web")
 _ANALYSIS_DIR = os.path.join(_ROOT, "analysis")
 
-# Runtime settings: editable in the web UI's Configure page and applied live. An
-# environment variable, when set, wins and locks the field in the UI; otherwise a
-# value saved from the UI (DATA_DIR/settings.json) overrides the built-in default.
+# Runtime settings: editable in the web UI's Configure page and applied live. A value
+# saved from the UI (DATA_DIR/settings.json) comes first, then the environment
+# variable, then the built-in default (_effective).
 # Each: key -> (env var, type, default, label, help). Applied to the module globals
 # below by _apply_settings(); the pollers re-read those globals every cycle.
 SETTINGS_SPEC = {
@@ -173,13 +179,13 @@ SETTINGS_SPEC = {
     "capture_max_age_h": ("PLC_CAPTURE_MAX_AGE_H", "float", "24",
                           "Keep scheduled captures (h)",
                           "Scheduled (auto) captures older than this are removed. 0 = keep. Manual "
-                          "captures are never auto-removed."),
+                          "captures aren't removed by age, only by the cap below."),
     "capture_keep": ("PLC_CAPTURE_KEEP", "int", "320",
                      "Max captures per link",
-                     "Safety cap on stored captures per link (auto and manual). 0 = no cap."),
+                     "Safety cap on stored captures per link, auto and manual: the oldest go first. 0 = no cap."),
     "analysis_time": ("PLC_ANALYSIS_TIME", "time", "06:00",
                       "Daily analysis time",
-                      "When the daily gap analysis runs over the previous 24 h, as HH:MM in the time zone "
+                      "When the daily analysis runs, over the previous 24 h, as HH:MM in the time zone "
                       "above (following daylight-saving changes). "
                       "Blank = scheduled runs off (Run now still works)."),
     "analysis_keep": ("PLC_ANALYSIS_KEEP", "int", "30",
@@ -355,7 +361,7 @@ def _load_saved_settings() -> None:
         _settings_warnings.append(f"could not read {SETTINGS_FILE} ({e.__class__.__name__}); using defaults")
 
 
-# A bad environment value is a deployment error: fail at startup, as before.
+# A bad environment value is a deployment error: fail at startup.
 _load_saved_settings()
 try:
     _apply_settings()
@@ -506,6 +512,10 @@ META = {
     "plc_rx_ber_pass_total": ("counter", "RX FEC bits passed"),
     "plc_rx_ber_fail_total": ("counter", "RX FEC bits failed"),
     "plc_rx_fec_ber_pct": ("gauge", "RX FEC bit-error rate (percent, point-in-time)"),
+    "plc_link_tx_pbs_pass_total": ("counter", "TX physical blocks passed on the link to one remote adapter"),
+    "plc_link_tx_pbs_fail_total": ("counter", "TX physical blocks failed on the link to one remote adapter"),
+    "plc_link_rx_pbs_pass_total": ("counter", "RX physical blocks passed on the link from one remote adapter"),
+    "plc_link_rx_pbs_fail_total": ("counter", "RX physical blocks failed on the link from one remote adapter"),
     "plc_linkstats_counter_drops_total": ("counter", "Times an all-links counter fell (an adapter left or restarted) and was carried forward"),
     "plc_active_carriers": ("gauge", "Carriers carrying >0 bits in the tone map"),
     "plc_mean_bits_per_carrier": ("gauge", "Mean bits/carrier over active carriers"),
@@ -528,7 +538,7 @@ META = {
 
 # ----- shared cache -------------------------------------------------------
 _lock = threading.Lock()
-_buckets: dict[str, list[tuple[str, dict, float]]] = {"topology": [], "linkstats": [], "tonemap": [], "health": [], "xcheck": []}
+_buckets: dict[str, list[tuple[str, dict, float]]] = {"topology": [], "linkstats": [], "links": [], "tonemap": [], "health": [], "xcheck": []}
 _discovered = {"local": None, "stations": []}
 _adapter_info: dict = {}   # mac -> role, location, chipset, firmware, last_seen (from the topology poll)
 _scrapes = {"count": 0, "last": None, "client": None}   # Prometheus /metrics requests
@@ -738,7 +748,7 @@ def build_tonemap(text: str, peer: str):
 
 # ----- console log ------------------------------------------------------------
 # One line per event, no timestamp (the journal / `docker logs -t` add one). Automated
-# file management is logged only when something was removed or renamed; recurring
+# file management is logged only when something was removed; recurring
 # problems only when they start and when they clear (see _condition).
 def log(msg: str) -> None:
     sys.stderr.write(msg.rstrip() + "\n")
@@ -746,7 +756,7 @@ def log(msg: str) -> None:
 
 
 def _nm(mac: str) -> str:
-    """An adapter as named in the log: its alias, else its MAC."""
+    """An adapter as named in the log: its label, else its MAC."""
     m = valid_mac(mac)
     return load_aliases().get(m, "") or (m or str(mac)[:40])
 
@@ -817,8 +827,8 @@ _data_hold = {"depth": 0, "fh": None}
 
 @contextlib.contextmanager
 def data_lock():
-    """Held while an import applies and around every retire/prune pass, so retention
-    never runs against a half-applied import. The outermost hold also takes a file
+    """Held while an import applies, around every retire/prune pass and while labels or an
+    analysis are saved, so none of them runs against a half-applied import. The outermost hold also takes a file
     lock, so the command-line import and a running service exclude each other.
     Re-entrant within a thread."""
     with _data_tlock:
@@ -871,7 +881,7 @@ _TS_FMT = "%Y%m%dT%H%M%SZ"
 
 
 def _capture_name(anchor: str, peer: str, ts: str, origin: str) -> str:
-    # <anchorslug>_<peerslug>-<ts>-<origin>.csv  (slugs/ts have no '-', so split('-') is safe)
+    # <anchorslug>_<peerslug>-<ts>-<origin>.csv; CAPTURE_NAME_RE reads it back
     if origin not in ("auto", "manual"):
         raise ValueError(f"capture origin must be auto or manual, not {origin!r}")
     return f"{_pair_slug(anchor, peer)}-{ts}-{origin}.csv"
@@ -924,8 +934,8 @@ def _prune_captures(anchor: str, peer: str) -> int:
 
 def housekeep_auto() -> int:
     """Delete scheduled (auto) captures older than CAPTURE_MAX_AGE_H to keep the
-    service lean -- long-term trends live in Prometheus, and manual captures are
-    left for the user to retire. Returns how many were removed."""
+    service lean -- long-term trends live in Prometheus. Manual captures are left alone
+    here (only the per-link cap applies to them). Returns how many were removed."""
     if CAPTURE_MAX_AGE_H <= 0:
         return 0
     cutoff = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(hours=CAPTURE_MAX_AGE_H)
@@ -1041,7 +1051,10 @@ def retire_captures(anchor: str, peer: str, keep: int | None = None,
             "removed": removed, "remaining": len(list_captures(anchor, peer))}
 
 
-# ----- adapter aliases (persisted to DATA_DIR/aliases.json) ---------------
+# ----- adapter labels -----------------------------------------------------
+# labels.json holds each adapter's labels and since when (labels.py has the rules).
+# aliases.json holds just the current ones: it's what versions before 0.2.0 read, and what
+# is used when there's no labels.json yet.
 ALIAS_MAX = 60
 
 
@@ -1050,13 +1063,102 @@ def clean_alias(alias) -> str:
     return "".join(ch for ch in str(alias or "") if ch.isprintable()).strip()[:ALIAS_MAX]
 
 
-def load_aliases() -> dict:
+def load_labels() -> dict:
+    """{MAC: [{"from", "label"}, ...]}; see labels.py."""
+    try:
+        with open(LABELS_FILE, encoding="utf-8") as fh:
+            return {valid_mac(k): labels.check(v, clean_alias) for k, v in json.load(fh).items() if valid_mac(k)}
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        _condition("labels", True, f"{LABELS_FILE} can't be read ({e.__class__.__name__}: {e}); "
+                   "using the current labels only")
     try:
         with open(ALIAS_FILE, encoding="utf-8") as fh:
-            return {valid_mac(k): v for k, v in json.load(fh).items()
-                    if isinstance(v, str) and valid_mac(k)}
+            return {valid_mac(k): [{"from": None, "label": v}] for k, v in json.load(fh).items()
+                    if isinstance(v, str) and v and valid_mac(k)}
     except Exception:
         return {}
+
+
+def load_aliases() -> dict:
+    """Current labels only: {MAC: label}."""
+    return labels.current(load_labels())
+
+
+def _store_labels(new: dict) -> None:
+    write_json_atomic(LABELS_FILE, new)
+    write_json_atomic(ALIAS_FILE, labels.current(new))
+
+
+def change_labels(actions: list[dict], preview: bool = False) -> dict:
+    """Apply changes to the labels, all or nothing (labels.apply). Raises ValueError with a
+    message for the person who asked. Each action's time is `at`, a wall-clock time in the
+    display zone (YYYY-MM-DDTHH:MM).
+    Returns what shows a different label afterwards: {"captures", "analyses"}."""
+    if not isinstance(actions, list) or not 1 <= len(actions) <= 1000:
+        raise ValueError("expected a list of changes")
+    done = []
+    for a in actions:
+        if not isinstance(a, dict) or a.get("do") not in ("set", "edit", "remove"):
+            raise ValueError("unknown change")
+        mac = valid_mac(a.get("mac"))
+        if not mac:
+            raise ValueError(f"not a MAC address: {str(a.get('mac'))[:40]!r}")
+        d = {"do": a["do"], "mac": mac}
+        if a["do"] != "remove":
+            if not isinstance(a.get("label"), str):
+                raise ValueError(f"{mac}: no label given")
+            d["label"] = clean_alias(a["label"])
+        if a["do"] in ("edit", "remove"):
+            if a.get("entry") is not None and not isinstance(a.get("entry"), str):
+                raise ValueError("unknown entry")
+            d["entry"] = a.get("entry")
+        if a.get("at") is not None:
+            try:
+                t = _dt.datetime.strptime(str(a["at"])[:16], "%Y-%m-%dT%H:%M")
+            except ValueError:
+                raise ValueError("the date and time aren't complete") from None
+            d["at"] = t.replace(tzinfo=TZ).astimezone(_dt.timezone.utc)
+        done.append(d)
+    with data_lock():
+        old = load_labels()
+        new = labels.apply(old, done, _dt.datetime.now(_dt.timezone.utc), fmt_time)
+        effect = _relabelled(old, new)
+        if not preview:
+            _store_labels(new)
+    return effect
+
+
+def _relabelled(old: dict, new: dict) -> dict:
+    """How many captures and daily analyses show a different label after a change."""
+    changed = {m for m in set(old) | set(new) if old.get(m) != new.get(m)}
+    n = {"captures": 0, "analyses": 0}
+    differs = lambda m, t: m in changed and labels.label_at(old, m, t) != labels.label_at(new, m, t)  # noqa: E731
+    for f in glob.glob(os.path.join(CAPTURE_DIR, "*.csv")):
+        p, t = _parse_capture_name(f), _cap_dt(f)
+        if p and t and (differs(p["anchor"], t) or differs(p["peer"], t)):
+            n["captures"] += 1
+    for f in glob.glob(os.path.join(DATA_DIR, "analysis", "????-??-??.json")):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                r = json.load(fh)
+            t = _dt.datetime.fromisoformat(r["generated_utc"].replace("Z", "+00:00"))
+            if any(differs(m, t) for ln in r["links"] for m in (ln["anchor"], ln["peer"])):
+                n["analyses"] += 1
+        except Exception:
+            continue                  # older format or removed meanwhile
+    return n
+
+
+def labels_payload(entries: list[dict] | None) -> list[dict]:
+    """One adapter's labels for the UI, with their times in the display zone."""
+    out = []
+    for e in entries or []:
+        t = labels.parse_time(e["from"]) if e["from"] else None
+        out.append({"from": e["from"], "label": e["label"], "text": fmt_time(t) if t else "",
+                    "local": t.astimezone(TZ).strftime("%Y-%m-%dT%H:%M") if t else ""})
+    return out
 
 
 def save_alias(mac: str, alias: str) -> dict:
@@ -1064,22 +1166,24 @@ def save_alias(mac: str, alias: str) -> dict:
 
 
 def save_aliases(changes: dict) -> dict:
-    """Set (or, with an empty value, clear) several adapter aliases in one write.
-    Raises ValueError (nothing written) if any key isn't a MAC address."""
+    """Set (or, with an empty value, clear) several labels in one write, from now on. An
+    adapter's first label covers everything recorded so far as well, unless another adapter
+    has had it. Raises ValueError (nothing written) if any key isn't a MAC address or two
+    adapters would share a label."""
     bad = [str(k)[:40] for k in changes if not valid_mac(k)]
     if bad:
         raise ValueError(f"not a MAC address: {', '.join(map(repr, bad))}")
     if len(changes) > 1000:
         raise ValueError("too many aliases in one request")
-    aliases = load_aliases()
-    for mac, alias in changes.items():
-        mac, alias = valid_mac(mac), clean_alias(alias)
-        if alias:
-            aliases[mac] = alias
-        else:
-            aliases.pop(mac, None)
-    write_json_atomic(ALIAS_FILE, aliases)
-    return aliases
+    todo = {valid_mac(m): clean_alias(a) for m, a in changes.items()}
+    with data_lock():
+        old, now = load_labels(), _dt.datetime.now(_dt.timezone.utc)
+        acts = [{"do": "set", "mac": m, "label": a,
+                 "at": now if m in old or labels.used_by_another(old, m, a) else None}
+                for m, a in todo.items() if a != labels.label_at(old, m)]
+        if acts:
+            _store_labels(labels.apply(old, acts, now, fmt_time))
+    return load_aliases()
 
 
 def write_json_atomic(path: str, obj) -> None:
@@ -1191,6 +1295,18 @@ def _xcheck_loop() -> None:
         time.sleep(2)
 
 
+def _repeats(path: str, prev: str | None) -> str | None:
+    """The time of the previous capture, if this one equals it in every carrier and slot:
+    the adapters hadn't updated the tone map, so it isn't a new measurement."""
+    try:
+        if prev and _read_text(path) == _read_text(prev):
+            t = _cap_dt(prev)
+            return fmt_time(t) if t else None
+    except OSError:                     # removed meanwhile
+        pass
+    return None
+
+
 def capture_tonemap(anchor: str, peer: str, origin: str = "manual") -> dict:
     """Run plctone addressed to `anchor` for its tone map toward `peer`, persist the
     per-carrier CSV (tagged `origin`: 'auto' for the poller, 'manual' for the UI),
@@ -1218,12 +1334,14 @@ def capture_tonemap(anchor: str, peer: str, origin: str = "manual") -> dict:
     os.makedirs(CAPTURE_DIR, exist_ok=True)
     ts = _dt.datetime.now(_dt.timezone.utc).strftime(_TS_FMT)
     path = os.path.join(CAPTURE_DIR, _capture_name(anchor, peer, ts, origin))
+    prev = next((f for f in reversed(list_captures(anchor, peer)) if f != path), None)
     write_tonemap_csv(cap, path)        # the per-link cap is applied by the retention pass
     if origin == "auto":
         global _last_auto_capture
         _last_auto_capture = time.time()
     return {"ok": True, "anchor": anchor.upper(), "peer": peer.upper(),
-            "captured_at": ts, "origin": origin, **tonemap_summary(cap)}
+            "captured_at": ts, "origin": origin, "repeats": _repeats(path, prev),
+            **tonemap_summary(cap)}
 
 
 def _capture_summary(path: str) -> dict:
@@ -1263,7 +1381,7 @@ def all_capture_sets() -> list[dict]:
     """Every stored capture set (anchor->peer pair), independent of the current
     anchor, with auto/manual counts so the user can tell scheduled captures from
     ones they took."""
-    aliases = load_aliases()
+    hist = load_labels()
     groups: dict[tuple, list] = {}
     for f in glob.glob(os.path.join(CAPTURE_DIR, "*.csv")):
         p = _parse_capture_name(f)
@@ -1282,7 +1400,9 @@ def all_capture_sets() -> list[dict]:
             size = 0
         out.append({
             "anchor": anchor, "peer": peer,
-            "anchor_alias": aliases.get(anchor, ""), "peer_alias": aliases.get(peer, ""),
+            # as of the newest capture, like the graphs
+            "anchor_alias": labels.label_at(hist, anchor, _cap_dt(paths[-1])),
+            "peer_alias": labels.label_at(hist, peer, _cap_dt(paths[-1])),
             "captures": len(items), "auto": auto, "manual": manual,
             "bytes": size,
             "oldest": _cap_stamp(paths[0]), "newest": _cap_stamp(paths[-1]),
@@ -1404,7 +1524,7 @@ def _extra_status() -> dict:
                     "pairs": st.get("pairs"), "stored": len(hist),
                     "stored_bytes": sum(h["bytes"] for h in hist),
                     "next_scheduled": daily._next_scheduled()}
-    return {"commands": cmds, "software": sw, "adapter_info": adapters, "analysis_run": analysis,
+    return {"commands": cmds, "software": sw, "adapter_info": adapters, "links": link_stats(), "analysis_run": analysis,
             "prometheus": {"scrapes": _scrapes["count"], "last_age": age(_scrapes["last"]),
                            "client": _scrapes["client"]},
             "settings_file": SETTINGS_FILE}
@@ -1459,10 +1579,11 @@ def anchor_rates(anchor: str) -> dict:
 
 
 def ui_state(anchor: str | None = None) -> dict:
-    """UI payload: the adapter list (for the anchor picker + aliasing) and, for the
+    """UI payload: the adapter list (for the menus and the Configure page) and, for the
     chosen anchor, a per-link summary toward every other adapter. The anchor
     defaults to the local adapter; a non-local anchor is flagged `remote_anchor`."""
-    aliases = load_aliases()
+    hist = load_labels()
+    aliases = labels.current(hist)
     now = time.time()
     with _lock:
         local = _discovered["local"]
@@ -1471,7 +1592,8 @@ def ui_state(anchor: str | None = None) -> dict:
     anchor = valid_mac(anchor) or local_u or (adapters[0] if adapters else None)
     with _lock:
         present = {m.upper() for m in _discovered["stations"]} | ({local_u} if local_u else set())
-    adapter_list = [{"mac": m, "alias": aliases.get(m, ""), "local": m == local_u, "present": m in present}
+    adapter_list = [{"mac": m, "alias": aliases.get(m, ""), "local": m == local_u, "present": m in present,
+                     "labels": labels_payload(hist.get(m))}
                     for m in adapters]
     rentry = anchor_rates(anchor) if anchor else None
     rates = rentry["rates"] if rentry else {}
@@ -1496,7 +1618,8 @@ def ui_state(anchor: str | None = None) -> dict:
     return {"anchor": anchor, "local": local_u, "remote_anchor": bool(anchor and anchor != local_u),
             "rates_stale": bool(rentry and not rentry["ok"]),
             "rates_age": int(now - rentry["good_at"]) if rentry and rentry.get("good_at") else None,
-            "adapters": adapter_list, "links": links,
+            "adapters": adapter_list, "links": links, "zone": TZ_NAME,
+            "now_local": _dt.datetime.now(TZ).strftime("%Y-%m-%dT%H:%M"),
             "capture_sets": all_capture_sets(),
             "auto": {"enabled": SLOW > 0, "interval": SLOW, "local": local_u,
                      "max_age_h": CAPTURE_MAX_AGE_H, "keep": CAPTURE_KEEP,
@@ -1637,8 +1760,6 @@ def _mme_family(tool: str) -> str | None:
     return None
 
 
-
-
 def release_memory() -> None:
     """Hand freed heap memory back to the OS after a memory-heavy job (a graph render,
     a daily analysis, an export). glibc otherwise keeps it in per-thread arenas, so the
@@ -1723,6 +1844,10 @@ def poll_fast() -> None:
         text = run_cmd([PLCSTAT, "-i", IFACE, "-t"])
         cap = topology_parse.parse(text)
         topo, local, stations = _topology_from(cap)
+        names = load_aliases()
+        for n, labels, _v in topo:       # the label rides on the info series only
+            if n == "plc_station_info":
+                labels["alias"] = names.get(labels["mac"].upper(), labels["mac"])
         _set("topology", topo)
         now = time.time()
         for m in cap["members"]:
@@ -1763,6 +1888,107 @@ def poll_fast() -> None:
     with _lock:
         existing = [s for s in _buckets["health"] if s[1].get("source") not in ("topology", "linkstats")]
         _buckets["health"] = existing + health
+
+
+# ----- per-link link statistics ---------------------------------------------
+# The same counters as CSMA-ALL, for the local adapter's link with one remote adapter.
+# The Status page shows them in full, /metrics the block totals. Kept in memory only: an
+# hour of samples, so the page can show recent errors as well as the totals since the
+# adapter last reset them.
+LINK_INTERVAL = 60               # s between reads of each link
+LINK_KEEP_S = 3600
+LINK_RECENT_S = 900              # the "recent" window
+LINK_MIN_PBS = 200               # fewer blocks than this say little about the error rate
+_links: dict[str, list] = {}     # remote MAC -> [(unix time, counters)], oldest first
+_links_lock = threading.Lock()
+
+
+def _link_counters(text: str) -> dict | None:
+    """Physical-block counters from a CSMA-PEER reply: [pass, fail] for each direction, and
+    per mains-cycle interval on receive. None if the reply holds no statistics."""
+    cap = linkstats_parse.parse(text)
+    if not (cap["tx"] and cap["rx"]):
+        return None
+    return {"tx": [cap["tx"]["pbs_pass"], cap["tx"]["pbs_fail"]],
+            "rx": [cap["rx"]["pbs_pass"], cap["rx"]["pbs_fail"]],
+            "slots": [[r["pbs_pass"], r["pbs_fail"]] for r in cap["rx_intervals"]],
+            "rates": [r["phy_rate_mbps"] for r in cap["rx_intervals"]]}
+
+
+def _pairs(c: dict) -> list:
+    return [c["tx"], c["rx"], *c["slots"]]
+
+
+def _link_sample(mac: str, now: float, c: dict) -> None:
+    with _links_lock:
+        h = _links.setdefault(mac, [])
+        if h:
+            old = _pairs(h[-1][1])
+            new = _pairs(c)
+            if len(old) != len(new) or any(n < o for a, b in zip(new, old) for n, o in zip(a, b)):
+                h.clear()        # the adapter reset them (rejoined or restarted): start again
+        h.append((now, c))
+        while now - h[0][0] > LINK_KEEP_S:
+            h.pop(0)
+
+
+def poll_links() -> None:
+    with _lock:
+        local, stations = _discovered["local"], [m.upper() for m in _discovered["stations"]]
+    peers = [m for m in stations if not TARGETS or m in TARGETS]
+    with _links_lock:
+        for m in set(_links) - set(peers):      # left the network
+            del _links[m]
+    if not local:
+        _set("links", [])
+        return
+    for mac in peers:
+        try:
+            c = _link_counters(run_cmd([PLCSTAT, "-i", IFACE, "-d", "both", "-s", "CSMA-PEER", "-p", mac]))
+            why = "no TX/RX statistics in plcstat's reply"
+        except Exception as e:
+            c, why = None, f"{e.__class__.__name__}: {e}"
+        if c:
+            _link_sample(mac, time.time(), c)
+        _condition(f"link:{mac}", c is None, f"link statistics for {_nm(mac)} failing: {why}",
+                   f"link statistics for {_nm(mac)} working again")
+    _set("links", _link_metrics(time.time()))
+
+
+def _link_metrics(now: float) -> list[tuple[str, dict, float]]:
+    """Block totals for each link: four series per remote adapter. The slot detail stays
+    on the Status page. A link that can't be read drops out rather than flat-lining."""
+    with _links_lock:
+        last = {m: h[-1] for m, h in _links.items() if h}
+    return [(f"plc_link_{d}_pbs_{k}_total", {"mac": m}, c[d][i])
+            for m, (t, c) in sorted(last.items()) if now - t < 3 * LINK_INTERVAL
+            for d in ("tx", "rx") for i, k in enumerate(("pass", "fail"))]
+
+
+def _errors(p: list) -> dict:
+    n = p[0] + p[1]
+    return {"pbs": n, "bytes": p[0] * 512, "err": round(p[1] / n, 4) if n >= LINK_MIN_PBS else None}
+
+
+def link_stats() -> list[dict]:
+    """Each link's block errors: totals since the adapter's last reset, and over the last
+    LINK_RECENT_S (or as long as there are samples for)."""
+    aliases = load_aliases()
+    with _links_lock:
+        snap = {m: list(h) for m, h in _links.items()}
+    out = []
+    for mac, h in sorted(snap.items()):
+        if not h:
+            continue
+        t, cur = h[-1]
+        base_t, base = next((x for x in reversed(h) if t - x[0] >= LINK_RECENT_S), h[0])
+        delta = [[a - b for a, b in zip(n, o)] for n, o in zip(_pairs(cur), _pairs(base))]
+        view = lambda ps: {"tx": _errors(ps[0]), "rx": _errors(ps[1]),       # noqa: E731
+                           "slots": [_errors(p) for p in ps[2:]]}
+        out.append({"mac": mac, "alias": aliases.get(mac, ""), "age": int(time.time() - t),
+                    "recent_s": int(t - base_t), "recent": view(delta) if t > base_t else None,
+                    "total": view(_pairs(cur)), "rates": cur["rates"]})
+    return out
 
 
 _topology_seen = {"logged": False}
@@ -1987,6 +2213,7 @@ def serve() -> None:
         sys.stderr.write(f"WARNING: no adapters visible on {IFACE} -- check the interface and "
                          f"that this runs as root or with CAP_NET_RAW (raw L2 access).\n")
     threading.Thread(target=_loop, args=(poll_fast, FAST), daemon=True).start()
+    threading.Thread(target=_loop, args=(poll_links, LINK_INTERVAL), daemon=True).start()
     # both loops always run and idle while their interval is 0, so the UI can turn them on
     threading.Thread(target=_slow_loop, daemon=True).start()
     threading.Thread(target=_retention_loop, daemon=True, name="retention").start()
@@ -1998,7 +2225,7 @@ def serve() -> None:
         sys.stderr.write(f"pln-monitor web UI on :{WEB_PORT}/\n")
     except Exception as e:
         sys.stderr.write(f"web UI unavailable ({e.__class__.__name__}: {e}); metrics still served\n")
-    try:                              # daily gap analysis scheduler; needs numpy + matplotlib
+    try:                              # daily analysis scheduler; needs numpy + matplotlib
         sys.path.insert(0, _ANALYSIS_DIR)
         import daily
         daily.start(sys.modules[__name__])
